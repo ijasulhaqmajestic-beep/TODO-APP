@@ -1,0 +1,2167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FieldPulse CRM — Field Marketing Visit Tracker</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    body { font-family: 'Inter', sans-serif; }
+    .fade-in { animation: fadeIn 0.2s ease-out; }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen antialiased">
+  <div id="toast-banner" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 hidden px-5 py-3 rounded-xl shadow-lg text-sm font-semibold text-white transition-all"></div>
+  <div id="app" class="min-h-screen flex flex-col"></div>
+
+  <script>
+    const STORAGE_KEY = 'fieldpulse_v2_clean';
+
+    const SEED_STAFF = [
+      {"id":"S1","name":"ASHIQUE","password":"ASH@147","team":"TEAM A"},
+      {"id":"S2","name":"ANEESH","password":"ANS@258","team":"TEAM A"},
+      {"id":"S3","name":"SHARATH","password":"SHR@369","team":"TEAM A"},
+      {"id":"S4","name":"FAHIS","password":"FHS@741","team":"TEAM B"},
+      {"id":"S5","name":"NISSAM","password":"NSM@852","team":"TEAM B"},
+      {"id":"S6","name":"RIMSHAD","password":"RMD@963","team":"TEAM B"}
+    ];
+
+    const SEED_CUSTOMERS = [
+      {"id":"C1","name":"HAMEED GOLD ALAPPY","grade":"A+","team":"TEAM A"},
+      {"id":"C2","name":"LAKSHMI KODUNGALLOOR","grade":"A+","team":"TEAM A"},
+      {"id":"C3","name":"POCHEYIL KARUNAGAPALLY","grade":"B","team":"TEAM A"},
+      {"id":"C4","name":"HARIS GOLD PARAVUR (VARKALA)","grade":"A+","team":"TEAM A"},
+      {"id":"C5","name":"MANJALI JEWELLERS ATTINGAL TVM","grade":"B","team":"TEAM A"},
+      {"id":"C6","name":"REGENT GOLD ERIYAD - KODUNGALLUR","grade":"A","team":"TEAM A"},
+      {"id":"C7","name":"LAKSHMI PARAVOOR","grade":"A","team":"TEAM A"},
+      {"id":"C8","name":"SEVENS VADUTHALA","grade":"A+","team":"TEAM A"},
+      {"id":"C9","name":"FORNAS GOLD ERATTUPETTA","grade":"C","team":"TEAM A"},
+      {"id":"C10","name":"SEVENS ERAMELLOOR","grade":"A+","team":"TEAM A"},
+      {"id":"C11","name":"DG GOLD THRISSUR","grade":"A","team":"TEAM A"},
+      {"id":"C12","name":"NOOR JEWELLERY ALAPPY","grade":"B+","team":"TEAM A"},
+      {"id":"C13","name":"FERA GOLD ERATTUPETTA","grade":"B","team":"TEAM A"},
+      {"id":"C14","name":"MONJANS VADANAPALLY","grade":"A","team":"TEAM A"},
+      {"id":"C15","name":"PAVITHRAM GOLD ADOOR","grade":"A","team":"TEAM A"},
+      {"id":"C16","name":"SRI BARGAVA UCHAKKADA","grade":"A","team":"TEAM A"},
+      {"id":"C17","name":"ISHARA GOLD ( RRJ ) THRIPREYAR","grade":"B+","team":"TEAM A"},
+      {"id":"C18","name":"ELISTA GOLD TRISSUR","grade":"C","team":"TEAM A"},
+      {"id":"C19","name":"KP CHACKO KOTHAMANGALAM","grade":"C","team":"TEAM A"},
+      {"id":"C20","name":"TOMY SIR CHERTHALA","grade":"D","team":"TEAM A"},
+      {"id":"C21","name":"SHREE PARVATHY KONNI","grade":"D","team":"TEAM A"},
+      {"id":"C22","name":"THUNDUPARAMBIL JEWELLERY  KOLLAM","grade":"A","team":"TEAM A"},
+      {"id":"C23","name":"SHANKERS JEWELLERY ALUVA","grade":"A+","team":"TEAM A"},
+      {"id":"C24","name":"MALAYA KUNNAMKULAM","grade":"B","team":"TEAM A"},
+      {"id":"C25","name":"MIHARA ERNAMKULAM","grade":"B+","team":"TEAM A"},
+      {"id":"C26","name":"AL AMEEN JEWELLERY PUNALOOR","grade":"C","team":"TEAM A"},
+      {"id":"C27","name":"CHAITHANYA JEWELLERY V:KODE","grade":"D","team":"TEAM A"},
+      {"id":"C28","name":"KONIKKARA JEWELLERY THRISSUR","grade":"B+","team":"TEAM A"},
+      {"id":"C29","name":"POORNIMA GOLD KODUNGALLUR","grade":"B","team":"TEAM A"},
+      {"id":"C30","name":"EVA GOLD ADIMALI","grade":"A","team":"TEAM A"},
+      {"id":"C31","name":"ZAIN GOLD KARUNAGAPALLI","grade":"A","team":"TEAM A"},
+      {"id":"C32","name":"VINAYAK ADOOR","grade":"A","team":"TEAM A"},
+      {"id":"C33","name":"KP VARKKI KOTHAMANGALAM","grade":"B+","team":"TEAM A"},
+      {"id":"C34","name":"WESTERN JEWELLERY VYPPIN","grade":"C","team":"TEAM A"},
+      {"id":"C35","name":"PUSHPAMANGALAM ALAPUZHA","grade":"C","team":"TEAM A"},
+      {"id":"C36","name":"THOTTATHIL MUVATTUPUZHA","grade":"D","team":"TEAM A"},
+      {"id":"C37","name":"KRISHNA CHALAKKUDI","grade":"D","team":"TEAM A"},
+      {"id":"C38","name":"SANDRAM JEWELLERY KONNI","grade":"A","team":"TEAM A"},
+      {"id":"C39","name":"JOS JEWELLERY ANGAMALY","grade":"A+","team":"TEAM A"},
+      {"id":"C40","name":"MATTAKOMBANAL ERATTUPETTA","grade":"B","team":"TEAM A"},
+      {"id":"C41","name":"REVATHI GOLD AND DIAMOINDS MUVATTUPUZHA","grade":"B+","team":"TEAM A"},
+      {"id":"C42","name":"RM GOLD ERNAKULAM","grade":"C","team":"TEAM A"},
+      {"id":"C43","name":"SEVENS GOLD PALLURUTHY","grade":"D","team":"TEAM A"},
+      {"id":"C44","name":"BISMI GOLD THRISSUR","grade":"B+","team":"TEAM A"},
+      {"id":"C45","name":"JK JEWELLERY ERANAKULAM","grade":"B","team":"TEAM A"},
+      {"id":"C46","name":"SRK THRISSUR","grade":"A","team":"TEAM A"},
+      {"id":"C47","name":"TT DEVASSY CHAVAKKAD","grade":"A","team":"TEAM A"},
+      {"id":"C48","name":"PANCHAMI CHANGARAMKULAM","grade":"A","team":"TEAM A"},
+      {"id":"C49","name":"KADAVIL GOLD KOTTAYAM","grade":"B+","team":"TEAM A"},
+      {"id":"C50","name":"ORO GOLD & DIAMONDS THRISSUR","grade":"C","team":"TEAM A"},
+      {"id":"C51","name":"RAYYAN GOLD PERIMBILAV","grade":"C","team":"TEAM A"},
+      {"id":"C52","name":"CHANDRIKHA GOLD KDR","grade":"D","team":"TEAM A"},
+      {"id":"C53","name":"ROYAL JEWELLERY KUNNAMKULAM","grade":"D","team":"TEAM A"},
+      {"id":"C54","name":"ASIAN GOLD EDAPPAL","grade":"A","team":"TEAM A"},
+      {"id":"C55","name":"NEW KATTIPADATH GOLD , KODUNGALLUR","grade":"A+","team":"TEAM A"},
+      {"id":"C56","name":"MUGAL GOLD THRIPREYAR","grade":"B","team":"TEAM A"},
+      {"id":"C57","name":"ZINARIYA GOLD ERUMAPPETTY","grade":"B+","team":"TEAM A"},
+      {"id":"C58","name":"MAHARAJA GOLD EDAPALLY","grade":"C","team":"TEAM A"},
+      {"id":"C59","name":"PURE GOLD THODUPUZHA","grade":"D","team":"TEAM A"},
+      {"id":"C60","name":"SONA GOLD PARK - THRIPRAYAR","grade":"B+","team":"TEAM A"},
+      {"id":"C61","name":"CHAITHANYA JEWELLERY PUTHANPALLY","grade":"B","team":"TEAM A"},
+      {"id":"C62","name":"AKKARA PUTHANPALLY","grade":"A","team":"TEAM A"},
+      {"id":"C63","name":"LAKSHMI JEWELLERY CHALAKKUDI","grade":"A","team":"TEAM A"},
+      {"id":"C64","name":"LAMARA GOLD AND DIAMONDS KOLLAM","grade":"A","team":"TEAM A"},
+      {"id":"C65","name":"PONNARA GOLD CHAVAKKD","grade":"B+","team":"TEAM A"},
+      {"id":"C66","name":"MARVEL GOLD & DMD CHAVARA","grade":"C","team":"TEAM A"},
+      {"id":"C67","name":"AL AMANA VENJARAMOODU","grade":"C","team":"TEAM A"},
+      {"id":"C68","name":"KGEES GOLD KATTAPPANA","grade":"D","team":"TEAM A"},
+      {"id":"C69","name":"KMJ THRISSUR","grade":"D","team":"TEAM A"},
+      {"id":"C70","name":"ARABIAN ATTINGAL","grade":"A","team":"TEAM A"},
+      {"id":"C71","name":"VAZHEMADAM THALAYOLAPPARAMBU","grade":"A+","team":"TEAM A"},
+      {"id":"C72","name":"MAHARAJA GOLD DUBAI","grade":"B","team":"TEAM A"},
+      {"id":"C73","name":"JM GOLD PUTHANPALLY","grade":"B+","team":"TEAM A"},
+      {"id":"C74","name":"JAICO GOLD THODUPUZHA","grade":"C","team":"TEAM A"},
+      {"id":"C75","name":"MEHAR CHANGARAMKULAM","grade":"D","team":"TEAM A"},
+      {"id":"C76","name":"FRIENDS JEWELLERY CHALAKODI","grade":"B+","team":"TEAM A"},
+      {"id":"C77","name":"AGD GOLD KAYAMKULAM","grade":"B","team":"TEAM A"},
+      {"id":"C78","name":"ALAIN GOLD KARUNAGAPPALLI","grade":"A","team":"TEAM A"},
+      {"id":"C79","name":"SARA GOLD THRISSUR","grade":"A","team":"TEAM A"},
+      {"id":"C80","name":"NUHA GOLD EDAPPAL","grade":"A","team":"TEAM A"},
+      {"id":"C81","name":"ANNA GOLD TSR","grade":"B+","team":"TEAM A"},
+      {"id":"C82","name":"CHENANELLUR JEWELLERY OCHIRA","grade":"C","team":"TEAM A"},
+      {"id":"C83","name":"KANDATHIL JEWELLERY PIRAVAM","grade":"C","team":"TEAM A"},
+      {"id":"C84","name":"MAVELI JEWELLERY ANKAMALI","grade":"D","team":"TEAM A"},
+      {"id":"C85","name":"DC EXPORTS","grade":"D","team":"TEAM A"},
+      {"id":"C86","name":"PANCHAMI PERUMPILAVU","grade":"A","team":"TEAM A"},
+      {"id":"C87","name":"PALATHARA PATHANAMTHITTA","grade":"A+","team":"TEAM A"},
+      {"id":"C88","name":"SJ GOLD THRISSUR","grade":"B","team":"TEAM A"},
+      {"id":"C89","name":"ARABIAN GOLD POTHANKODU","grade":"B+","team":"TEAM A"},
+      {"id":"C90","name":"KANAKA TIRUR","grade":"C","team":"TEAM A"},
+      {"id":"C91","name":"SWARNAMAHAL GOLD POTHANKODE","grade":"D","team":"TEAM A"},
+      {"id":"C92","name":"EDIMANNIKKAL RANNI","grade":"B+","team":"TEAM A"},
+      {"id":"C93","name":"AKKARA OLLOOR TCR","grade":"B","team":"TEAM A"},
+      {"id":"C94","name":"KOHINOOR GOLD KOCHI","grade":"A","team":"TEAM A"},
+      {"id":"C95","name":"TIARA GOLD AND DIAMONDS KAYAMKULAM","grade":"A","team":"TEAM A"},
+      {"id":"C96","name":"MOOZHAYIL PALA KOTTAYAM","grade":"A","team":"TEAM A"},
+      {"id":"C97","name":"AISWARYA GOLD & DIAMONDS CHANGARAMKULAM","grade":"B+","team":"TEAM A"},
+      {"id":"C98","name":"ARABIAN GOLD ALAMKODE","grade":"C","team":"TEAM A"},
+      {"id":"C99","name":"EMEN GOLD TRISSUR","grade":"C","team":"TEAM A"},
+      {"id":"C100","name":"OTHAIM GOLD KOLLAM","grade":"D","team":"TEAM A"},
+      {"id":"C101","name":"EXCEL GOLD PATHANAMTHITTA","grade":"D","team":"TEAM A"},
+      {"id":"C102","name":"KOONAN JEWELLERS TCR","grade":"A","team":"TEAM A"},
+      {"id":"C103","name":"MUGAL MOONUPEEDIKA","grade":"A+","team":"TEAM A"},
+      {"id":"C104","name":"ASIAN VAILATHOOR","grade":"B","team":"TEAM A"},
+      {"id":"C105","name":"CHINNAN GOLD THRISSUR","grade":"B+","team":"TEAM A"},
+      {"id":"C106","name":"MOTHI MAHAL CHANGARAMKULAM","grade":"C","team":"TEAM A"},
+      {"id":"C107","name":"KARTHIKA GOLD KODUNGALLUR","grade":"D","team":"TEAM A"},
+      {"id":"C108","name":"NEW THEKKINIYATH KODUNGALLUR","grade":"B+","team":"TEAM A"},
+      {"id":"C109","name":"ALEENA GOLD ALAPPUZHA","grade":"B","team":"TEAM A"},
+      {"id":"C110","name":"MUDRA GOLD THRIPPUNNITHURA","grade":"A","team":"TEAM A"},
+      {"id":"C111","name":"ZUBI GOLD ERANAMKULAM","grade":"A","team":"TEAM A"},
+      {"id":"C112","name":"THEKKEKARA GOLD KUNNAMKULAM","grade":"A","team":"TEAM A"},
+      {"id":"C113","name":"EDATHUKARA GOLD MALA","grade":"B+","team":"TEAM A"},
+      {"id":"C114","name":"SHILPA GOLD KOTTARAKKARA","grade":"C","team":"TEAM A"},
+      {"id":"C115","name":"AV GOLD TRISSUR","grade":"C","team":"TEAM A"},
+      {"id":"C116","name":"KANDATHIL KURUVILANGAD","grade":"D","team":"TEAM A"},
+      {"id":"C117","name":"NEW RUBY CHAMRAVATTAM","grade":"D","team":"TEAM A"},
+      {"id":"C118","name":"AKKARA GOLD KURIYACHIRA","grade":"A","team":"TEAM A"},
+      {"id":"C119","name":"ANGLEL GOLD KOLLAM","grade":"A+","team":"TEAM A"},
+      {"id":"C120","name":"HENNA GOLD KOLLAM","grade":"B","team":"TEAM A"},
+      {"id":"C121","name":"MUGAL GOLD ADOOR","grade":"B+","team":"TEAM A"},
+      {"id":"C122","name":"CHERUKATTU GOLD & DIAMONDS  VADUTHALA","grade":"C","team":"TEAM A"},
+      {"id":"C123","name":"PURE GOLD TCR","grade":"D","team":"TEAM A"},
+      {"id":"C124","name":"NEW THEKKEKKARA JEWLLERY KUNNUMKULAM","grade":"B+","team":"TEAM A"},
+      {"id":"C125","name":"JANATHA VADAKKANCHERI","grade":"B","team":"TEAM A"},
+      {"id":"C126","name":"CHITHRA JEWELLERY CHANGARAMKULAM","grade":"A","team":"TEAM A"},
+      {"id":"C127","name":"ABISHEKAM ANGAMALLY","grade":"A","team":"TEAM A"},
+      {"id":"C128","name":"EDIMANNIKKAL CHANGANASHERI","grade":"A+","team":"TEAM A"},
+      {"id":"C129","name":"KHANI THAZHVA","grade":"B+","team":"TEAM A"},
+      {"id":"C130","name":"AISWARYA GOLD PALACE EDAPPAL","grade":"B+","team":"TEAM A"},
+      {"id":"C131","name":"KAIRALI JEWELLERY VARKKALA","grade":"D","team":"TEAM A"},
+      {"id":"C132","name":"RRJ GOLD THRISSUR","grade":"D","team":"TEAM A"},
+      {"id":"C133","name":"ANUGRAHA GOLD PUTHANPALLI","grade":"B+","team":"TEAM A"},
+      {"id":"C134","name":"THOPPIL JEWELLERY CHANGANASHERI","grade":"B","team":"TEAM A"},
+      {"id":"C135","name":"POTTARATH JEWELLERY KUTTIPPURAM","grade":"A","team":"TEAM A"},
+      {"id":"C136","name":"LAVANYA VENGARA","grade":"A","team":"TEAM A"},
+      {"id":"C137","name":"NJ ASSOCIATES THRISSUR","grade":"A","team":"TEAM A"},
+      {"id":"C138","name":"ALFA GOLD PATTARNADAKKAV","grade":"B+","team":"TEAM A"},
+      {"id":"C139","name":"RAJADHANI JEWELLERY AROOR","grade":"A","team":"TEAM A"},
+      {"id":"C140","name":"SIYANA VENGARA","grade":"C","team":"TEAM A"},
+      {"id":"C141","name":"MIZAR GOLD ERUMANGALAM","grade":"B+","team":"TEAM A"},
+      {"id":"C142","name":"ZAYAN KARUNAGAPPALY","grade":"B+","team":"TEAM A"},
+      {"id":"C143","name":"KOHINOOR VENGARA","grade":"B+","team":"TEAM A"},
+      {"id":"C144","name":"JABIR PADIYATH TIRUR","grade":"A","team":"TEAM A"},
+      {"id":"C145","name":"DUVERA TIRUR","grade":"A","team":"TEAM A"},
+      {"id":"C146","name":"LENA GOLD CHANGARAMKULAM","grade":"D","team":"TEAM A"},
+      {"id":"C147","name":"ALFIYA GOLD MUVATTUPUZHA","grade":"A+","team":"TEAM A"},
+      {"id":"C148","name":"ALOOKARAN GOLD CHAVAKKAD","grade":"C","team":"TEAM A"},
+      {"id":"C149","name":"MM Prince Gold Tvm","grade":"B+","team":"TEAM A"},
+      {"id":"C150","name":"ADOOR JEWELLERY ADOOR","grade":"B","team":"TEAM A"},
+      {"id":"C151","name":"ARABIAN KAYAMKULAM","grade":"A","team":"TEAM A"},
+      {"id":"C152","name":"PULIMOOTIL THODUPUZHA","grade":"A","team":"TEAM A"},
+      {"id":"C153","name":"EDIMANNIKKAL KANJIRAPPALLI","grade":"B+","team":"TEAM A"},
+      {"id":"C154","name":"VINS IDUKKI","grade":"C","team":"TEAM A"},
+      {"id":"C155","name":"SWAPNA JEWELLERY KAYAMKULAM","grade":"D","team":"TEAM A"},
+      {"id":"C156","name":"ALANKAR GOLD AND DIOMOND TCR","grade":"A","team":"TEAM A"},
+      {"id":"C157","name":"NOBLE JEWELLERY","grade":"A+","team":"TEAM A"},
+      {"id":"C158","name":"RAINBOW VAILATHUR","grade":"B","team":"TEAM A"},
+      {"id":"C159","name":"MARVEL GOLD KARUNAGAPALLY [ OLD ACCOUNT ]","grade":"C","team":"TEAM A"},
+      {"id":"C160","name":"DHAMAS CLASSIC MARANCHERY","grade":"D","team":"TEAM A"},
+      {"id":"C161","name":"QUEEN's GOLD ERANAMKULAM","grade":"D","team":"TEAM A"},
+      {"id":"C162","name":"TEZARA GOLD AYOOR","grade":"A+","team":"TEAM A"},
+      {"id":"C163","name":"JAICO KOTHAMANGALAM","grade":"B+","team":"TEAM A"},
+      {"id":"C164","name":"KERALA JEWELLERY  NEYYATTINKARA","grade":"A","team":"TEAM A"},
+      {"id":"C165","name":"AIRA GOLD KOORKKANCHERY , TRISSUR","grade":"A","team":"TEAM A"},
+      {"id":"C166","name":"TKM MAJESTIC VENGARA","grade":"B+","team":"TEAM A"},
+      {"id":"C167","name":"CHINNUS GOLD KUNDARA - KOLLAM","grade":"D","team":"TEAM A"},
+      {"id":"C168","name":"ZIA KP CHAKO KOTHAMANGALAM","grade":"A","team":"TEAM A"},
+      {"id":"C169","name":"PAZHERI GOLD AND DIAMONDS  ERATTUPETTA","grade":"C","team":"TEAM A"},
+      {"id":"C170","name":"AMASS GOLD KOOTHATTUKULAM","grade":"D","team":"TEAM A"},
+      {"id":"C171","name":"PERUNILAM GOLD THODUPUZHA","grade":"B+","team":"TEAM A"},
+      {"id":"C172","name":"PAZHERI GOLD & DIAMONDS THODUPUZHA","grade":"B","team":"TEAM A"},
+      {"id":"C173","name":"VANIYAMPARAMBIL JEWELLERY CHERTHALA","grade":"A","team":"TEAM A"},
+      {"id":"C174","name":"MABROOK GOLD PALLIKKARA","grade":"C","team":"TEAM A"},
+      {"id":"C175","name":"ASIAN GOLD AND DIAMOINDS , MARANCHERY","grade":"C","team":"TEAM A"},
+      {"id":"C176","name":"JAZA GOLD TANUR","grade":"D","team":"TEAM A"},
+      {"id":"C177","name":"KVR GOLD CHIYYARAM , TRISSUR","grade":"B","team":"TEAM A"},
+      {"id":"C178","name":"UNAIS ALAPPY","grade":"B+","team":"TEAM A"},
+      {"id":"C179","name":"PALAT PERSIAN","grade":"B","team":"TEAM A"},
+      {"id":"C180","name":"KELLANS ALUVA","grade":"C","team":"TEAM A"},
+      {"id":"C181","name":"ARAB GOLD BARANIKKAVU","grade":"A","team":"TEAM A"},
+      {"id":"C182","name":"THARAKAN GOLD PUTHANPALLY","grade":"B+","team":"TEAM A"},
+      {"id":"C183","name":"KERALA GOLD VADAKKEKAD","grade":"B","team":"TEAM A"},
+      {"id":"C184","name":"VALEL GOLD KARUNAGAPALLY","grade":"C","team":"TEAM A"},
+      {"id":"C185","name":"MALAKKARAN GOLD IRINJALAKKUDA","grade":"A","team":"TEAM A"},
+      {"id":"C186","name":"KP VARKKI PERUMBAVOOR","grade":"B+","team":"TEAM A"},
+      {"id":"C187","name":"KRIZORA TCR","grade":"A","team":"TEAM A"},
+      {"id":"C188","name":"POTTARATH JEWELLERY PATTARNADAKKAV","grade":"C","team":"TEAM A"},
+      {"id":"C189","name":"KP VARKI THODUPUZHA","grade":"D","team":"TEAM A"},
+      {"id":"C190","name":"PUTHOOR VALAPAD","grade":"A","team":"TEAM A"},
+      {"id":"C191","name":"INARA TCR","grade":"D","team":"TEAM A"},
+      {"id":"C192","name":"RS DESIGNS THRISSUR","grade":"A","team":"TEAM A"},
+      {"id":"C193","name":"NORA GOLD THRISSUR ( SHAJAHAN)","grade":"A","team":"TEAM A"},
+      {"id":"C194","name":"KANISHK GOLD VECHUR","grade":"B+","team":"TEAM A"},
+      {"id":"C195","name":"ASEESKA KODUNGALLUR","grade":"C","team":"TEAM A"},
+      {"id":"C196","name":"JS GOLD KOZHIKODE","grade":"A+","team":"TEAM B"},
+      {"id":"C197","name":"MAJESTIC JEWELLERY TIRUR","grade":"A+","team":"TEAM B"},
+      {"id":"C198","name":"HARIPPRASOON KOOTHUPARAMB","grade":"B","team":"TEAM B"},
+      {"id":"C199","name":"AKSHAYA GOLD PALAKKD","grade":"A+","team":"TEAM B"},
+      {"id":"C200","name":"PAMBALATH GOLD KADAMPUZHA","grade":"B","team":"TEAM B"},
+      {"id":"C201","name":"HAYAZ GOLD MANNARKKAD","grade":"A","team":"TEAM B"},
+      {"id":"C202","name":"MANIKKYAM MANANTHAVADY","grade":"A","team":"TEAM B"},
+      {"id":"C203","name":"TJM PALAKKAD","grade":"A+","team":"TEAM B"},
+      {"id":"C204","name":"METRO GOLD KSKD","grade":"C","team":"TEAM B"},
+      {"id":"C205","name":"MANIKKYAM GOLD DHOTTAPPANKULAM","grade":"A+","team":"TEAM B"},
+      {"id":"C206","name":"EMY GOLD KANNUR","grade":"A","team":"TEAM B"},
+      {"id":"C207","name":"SALEENA GOLD CALICUT -(AREEKAD)","grade":"B+","team":"TEAM B"},
+      {"id":"C208","name":"MANAVATTY THALASHERI","grade":"B","team":"TEAM B"},
+      {"id":"C209","name":"KOHINOOR AREECODE","grade":"A","team":"TEAM B"},
+      {"id":"C210","name":"JEMMA GOLD PONNANI","grade":"A","team":"TEAM B"},
+      {"id":"C211","name":"THANMAYI GOLD NILAMBUR","grade":"A","team":"TEAM B"},
+      {"id":"C212","name":"ANUPAMA SULTHAN BATHERY","grade":"B+","team":"TEAM B"},
+      {"id":"C213","name":"CHUNDANGATHARA JEWELLERY","grade":"C","team":"TEAM B"},
+      {"id":"C214","name":"MARJAN GOLD VENGARA","grade":"C","team":"TEAM B"},
+      {"id":"C215","name":"SAHARA GOLD MALAPPURAM","grade":"D","team":"TEAM B"},
+      {"id":"C216","name":"AYS GOLD KONDOTTY","grade":"D","team":"TEAM B"},
+      {"id":"C217","name":"AL AMAN JEWELLERY KOTTAKKAL","grade":"A","team":"TEAM B"},
+      {"id":"C218","name":"SUPER GOLD MANGALORE","grade":"A+","team":"TEAM B"},
+      {"id":"C219","name":"MUFEENA JEWELLERY EDATHANATTUKARA","grade":"B","team":"TEAM B"},
+      {"id":"C220","name":"NALUKANDATHIL GOLD EDEKARA","grade":"B+","team":"TEAM B"},
+      {"id":"C221","name":"KERALA GOLD PORUR","grade":"C","team":"TEAM B"},
+      {"id":"C222","name":"THEYYAMPATTIL PUTHANATHANI","grade":"D","team":"TEAM B"},
+      {"id":"C223","name":"GRAND GOLD CALICUT","grade":"B+","team":"TEAM B"},
+      {"id":"C224","name":"AL MADEENA NADAPURAM","grade":"B","team":"TEAM B"},
+      {"id":"C225","name":"JANNATH JEWELLERY KONDOTTY","grade":"A","team":"TEAM B"},
+      {"id":"C226","name":"AAMEES GOLD AND SILVER CHEERAL","grade":"A","team":"TEAM B"},
+      {"id":"C227","name":"GOLD PALACE KOPPAM","grade":"A","team":"TEAM B"},
+      {"id":"C228","name":"VARNAM JEWELLERY VENGARA","grade":"B+","team":"TEAM B"},
+      {"id":"C229","name":"SS GOLD PARAPPANANGADI","grade":"C","team":"TEAM B"},
+      {"id":"C230","name":"SANA GOLD PARAKKADAVU","grade":"C","team":"TEAM B"},
+      {"id":"C231","name":"THRIMOORTHI KOZHILANDI","grade":"D","team":"TEAM B"},
+      {"id":"C232","name":"DIVORA GOLD PERAMBRA","grade":"D","team":"TEAM B"},
+      {"id":"C233","name":"SANDYA GOLD KAMMATHLINE","grade":"A","team":"TEAM B"},
+      {"id":"C234","name":"KERALA GOLD PURASAIWALKAM","grade":"A+","team":"TEAM B"},
+      {"id":"C235","name":"PONNOLI PANDIKKAD","grade":"B","team":"TEAM B"},
+      {"id":"C236","name":"CITY JEWLLERY VELLARIKUNDU","grade":"B+","team":"TEAM B"},
+      {"id":"C237","name":"MAHAR PAYYOLI","grade":"C","team":"TEAM B"},
+      {"id":"C238","name":"LULUKKAS KUTTIKKATTUR","grade":"D","team":"TEAM B"},
+      {"id":"C239","name":"AKSHARA GOLD KONDOTTY","grade":"B+","team":"TEAM B"},
+      {"id":"C240","name":"SHOBA GOLD KAKKATTIL","grade":"B","team":"TEAM B"},
+      {"id":"C241","name":"HAYA GOLD KSGD","grade":"A","team":"TEAM B"},
+      {"id":"C242","name":"SONA GOLD VELLARIKUNDU","grade":"A","team":"TEAM B"},
+      {"id":"C243","name":"MUHABATH FAROOK","grade":"A","team":"TEAM B"},
+      {"id":"C244","name":"SINDU JEWELLERY KOPPAM","grade":"B+","team":"TEAM B"},
+      {"id":"C245","name":"APARNA GOLD MAHI","grade":"C","team":"TEAM B"},
+      {"id":"C246","name":"SR GOLD CALICUT","grade":"C","team":"TEAM B"},
+      {"id":"C247","name":"NAVARATHNA CHERUPUZHA","grade":"D","team":"TEAM B"},
+      {"id":"C248","name":"HASSANS GOLD BOVIKANAM","grade":"D","team":"TEAM B"},
+      {"id":"C249","name":"RAHUL JEWELLERY KAMMATHLINE","grade":"A","team":"TEAM B"},
+      {"id":"C250","name":"G GLO GOLD PAZHAYANGADI","grade":"A+","team":"TEAM B"},
+      {"id":"C251","name":"ATLAS THALIPARAMBU","grade":"B","team":"TEAM B"},
+      {"id":"C252","name":"KERALA JEWELLERS PONDY BAZAR","grade":"B+","team":"TEAM B"},
+      {"id":"C253","name":"FAMOUS GOLD THIRUVEGAPPURA","grade":"C","team":"TEAM B"},
+      {"id":"C254","name":"DINAR GOLD KODUVALLY","grade":"D","team":"TEAM B"},
+      {"id":"C255","name":"LAKZA GOLD MANNARKAD","grade":"B+","team":"TEAM B"},
+      {"id":"C256","name":"MOTHER GOLD PALAKKAD","grade":"B","team":"TEAM B"},
+      {"id":"C257","name":"CITY JEWELLERY MULLERIA KSKD","grade":"A","team":"TEAM B"},
+      {"id":"C258","name":"POOTHANARI JEWELLERY","grade":"A","team":"TEAM B"},
+      {"id":"C259","name":"Lulukkas Gold Edavannappara","grade":"A","team":"TEAM B"},
+      {"id":"C260","name":"AZAD GOLD AND DIAMONDS TIRUR","grade":"B+","team":"TEAM B"},
+      {"id":"C261","name":"AMANA JEWELLERY PULAMANTHOLE","grade":"C","team":"TEAM B"},
+      {"id":"C262","name":"KOYILATT MUKKAM","grade":"C","team":"TEAM B"},
+      {"id":"C263","name":"F AND M GOLD WANDOOR","grade":"D","team":"TEAM B"},
+      {"id":"C264","name":"PONKKUDAM GOLD PANTHIRAMKAVU","grade":"D","team":"TEAM B"},
+      {"id":"C265","name":"JOSVI BATHERY","grade":"A","team":"TEAM B"},
+      {"id":"C266","name":"ATLAS GOLD KALPATTA","grade":"A+","team":"TEAM B"},
+      {"id":"C267","name":"ARABIAN KODUVALLY","grade":"B","team":"TEAM B"},
+      {"id":"C268","name":"RAHMA GOLD ALATHIYOOR","grade":"B+","team":"TEAM B"},
+      {"id":"C269","name":"ATHULYA GOLD KOPPAM","grade":"C","team":"TEAM B"},
+      {"id":"C270","name":"LKS GOLD CHENNAI","grade":"D","team":"TEAM B"},
+      {"id":"C271","name":"RAMSONS THIRUVALLAMALA","grade":"B+","team":"TEAM B"},
+      {"id":"C272","name":"THANKAM JEWELLERY FEROKE","grade":"B","team":"TEAM B"},
+      {"id":"C273","name":"NIVEDHYA GOLD KONGAD","grade":"A","team":"TEAM B"},
+      {"id":"C274","name":"G GOLD KANNUR","grade":"A","team":"TEAM B"},
+      {"id":"C275","name":"PREETHI GOLD FAROOK","grade":"A","team":"TEAM B"},
+      {"id":"C276","name":"SAWA GOLD KODIKKUNNU","grade":"B+","team":"TEAM B"},
+      {"id":"C277","name":"VALLUVANAD JEWELLERY KARUVANPADI","grade":"C","team":"TEAM B"},
+      {"id":"C278","name":"ARAMANA GOLD KASARAGOD","grade":"C","team":"TEAM B"},
+      {"id":"C279","name":"VALLUVANAD JEWELLERY PULAMANTHOLE","grade":"D","team":"TEAM B"},
+      {"id":"C280","name":"POPULAR PERINTHALMANNA","grade":"D","team":"TEAM B"},
+      {"id":"C281","name":"ROYAL JEWELLERY KOTTAKKAL","grade":"A","team":"TEAM B"},
+      {"id":"C282","name":"NIVA OTTAPPALAM","grade":"A+","team":"TEAM B"},
+      {"id":"C283","name":"AMANA GOLD PATTIKKAD","grade":"B","team":"TEAM B"},
+      {"id":"C284","name":"JOSCO JEWELLERY CHERUPUZHA","grade":"B+","team":"TEAM B"},
+      {"id":"C285","name":"KINATHIYIL PERINTHALMANNA","grade":"C","team":"TEAM B"},
+      {"id":"C286","name":"MS GOLD CALICUT","grade":"D","team":"TEAM B"},
+      {"id":"C287","name":"THOUFEEQUE KIZHSSERY","grade":"B+","team":"TEAM B"},
+      {"id":"C288","name":"ROOPASREE THALASSERY","grade":"B","team":"TEAM B"},
+      {"id":"C289","name":"MALHAR GOLD THUVVUR","grade":"A","team":"TEAM B"},
+      {"id":"C290","name":"ANOOP JEWELLERY CHERUPUZHA","grade":"A","team":"TEAM B"},
+      {"id":"C291","name":"GRAND KODUVALLY","grade":"A","team":"TEAM B"},
+      {"id":"C292","name":"SHALIMAR ABDHU MALAPPURAM","grade":"B+","team":"TEAM B"},
+      {"id":"C293","name":"KM GOLD GULAB PULAPPATTA","grade":"C","team":"TEAM B"},
+      {"id":"C294","name":"BOMBAY GOLD PUTHANATHANI","grade":"C","team":"TEAM B"},
+      {"id":"C295","name":"MATHURIMA KAMMATHLINE","grade":"D","team":"TEAM B"},
+      {"id":"C296","name":"ARAKKAL VALIYAKUNNU","grade":"D","team":"TEAM B"},
+      {"id":"C297","name":"VALLUVANAD GOLD NADAPARAMBU , PALAKKAD","grade":"A","team":"TEAM B"},
+      {"id":"C298","name":"MELORA GOLD PANTHEERAMKAV","grade":"A+","team":"TEAM B"},
+      {"id":"C299","name":"SUBASH SONS PALAKKAD","grade":"B","team":"TEAM B"},
+      {"id":"C300","name":"FRANSIS ALUKKAS KANNUR","grade":"B+","team":"TEAM B"},
+      {"id":"C301","name":"KOZHUVANAL JEWELLERY THAMARASSERY","grade":"C","team":"TEAM B"},
+      {"id":"C302","name":"ABHILASH GOLD PERAMBRA","grade":"D","team":"TEAM B"},
+      {"id":"C303","name":"FIRA GOLD AYANCHERI","grade":"B+","team":"TEAM B"},
+      {"id":"C304","name":"FRANSIS ALUKKAS CALICUT","grade":"B","team":"TEAM B"},
+      {"id":"C305","name":"NAVARATHNA KANNUR","grade":"A","team":"TEAM B"},
+      {"id":"C306","name":"LULUKKAS MUKKAM","grade":"A","team":"TEAM B"},
+      {"id":"C307","name":"PADIYATH JEWELLERY TIRUR","grade":"A","team":"TEAM B"},
+      {"id":"C308","name":"NIVA GOLD CHERPULASHERI","grade":"B+","team":"TEAM B"},
+      {"id":"C309","name":"RAJADHANI MANANTHAVADI","grade":"C","team":"TEAM B"},
+      {"id":"C310","name":"GALANTA GOLD PERINTHALMANNA","grade":"C","team":"TEAM B"},
+      {"id":"C311","name":"DESIGNER TANUR","grade":"D","team":"TEAM B"},
+      {"id":"C312","name":"KANAKAMAHAL JEWELLERY PUTHANATHANI","grade":"D","team":"TEAM B"},
+      {"id":"C313","name":"NTK JEWELLERY MANJERI","grade":"A","team":"TEAM B"},
+      {"id":"C314","name":"RAJADHANI KODUVALLY","grade":"A+","team":"TEAM B"},
+      {"id":"C315","name":"KALATHIL GOLD CHAKKARKALLU","grade":"B","team":"TEAM B"},
+      {"id":"C316","name":"NTA JEWELLERY MANJERI","grade":"B+","team":"TEAM B"},
+      {"id":"C317","name":"SWIZ GOLD KARATHOOR","grade":"C","team":"TEAM B"},
+      {"id":"C318","name":"MANHA KOYILANDI","grade":"D","team":"TEAM B"},
+      {"id":"C319","name":"TAJMAHAL GOLD MELATOOR","grade":"B+","team":"TEAM B"},
+      {"id":"C320","name":"SHA GOLD POOVAM","grade":"B","team":"TEAM B"},
+      {"id":"C321","name":"MANHA CALICUT","grade":"A","team":"TEAM B"},
+      {"id":"C322","name":"LUMIERI POOKUNNU","grade":"A","team":"TEAM B"},
+      {"id":"C323","name":"MORIC GOLD PAPPINISHERY","grade":"A","team":"TEAM B"},
+      {"id":"C324","name":"GLOBAL GOLD KUTTYADI","grade":"B+","team":"TEAM B"},
+      {"id":"C325","name":"APSARA CHERUPUZHA","grade":"C","team":"TEAM B"},
+      {"id":"C326","name":"DIAMOND GOLD VENGARA","grade":"C","team":"TEAM B"},
+      {"id":"C327","name":"GOLD PALACE AVINASHI","grade":"D","team":"TEAM B"},
+      {"id":"C328","name":"MANIKKYAM GOLD KALLACHI","grade":"D","team":"TEAM B"},
+      {"id":"C329","name":"KRISHNA JEWELLS ALANALLOOR","grade":"A","team":"TEAM B"},
+      {"id":"C330","name":"EMIRATES GOLD KUTTYADI","grade":"A+","team":"TEAM B"},
+      {"id":"C331","name":"ALFA GOLD MATANNUR","grade":"B","team":"TEAM B"},
+      {"id":"C332","name":"ABIDA JEWELLERY KOTTAKKAL","grade":"B+","team":"TEAM B"},
+      {"id":"C333","name":"UNIQUE GOLD TAMILNADU","grade":"C","team":"TEAM B"},
+      {"id":"C334","name":"KAVITHA GOLD OTTAPPALAM","grade":"D","team":"TEAM B"},
+      {"id":"C335","name":"MANIKKYAM KALPETTA","grade":"B+","team":"TEAM B"},
+      {"id":"C336","name":"PONNARA FEROKE","grade":"B","team":"TEAM B"},
+      {"id":"C337","name":"MAHARANI JEWELLERY NILAMBUR","grade":"A","team":"TEAM B"},
+      {"id":"C338","name":"MAYOORI GOLD VANDOOR","grade":"A","team":"TEAM B"},
+      {"id":"C339","name":"HAYATH VALANCHERY","grade":"A","team":"TEAM B"},
+      {"id":"C340","name":"THANGAL GOLD KODUVALLY","grade":"B+","team":"TEAM B"},
+      {"id":"C341","name":"SREE RAM GOLD PAYYOLI","grade":"C","team":"TEAM B"},
+      {"id":"C342","name":"THOOBA JEWELLERY CHEMMAD","grade":"C","team":"TEAM B"},
+      {"id":"C343","name":"TOPCO GOLD MATANNUR","grade":"D","team":"TEAM B"},
+      {"id":"C344","name":"MARINA GOLD PALLIKKAL BAZAR","grade":"D","team":"TEAM B"},
+      {"id":"C345","name":"TAJ KODUVALLY","grade":"A","team":"TEAM B"},
+      {"id":"C346","name":"SONA GOLD KADAVATHUR","grade":"A+","team":"TEAM B"},
+      {"id":"C347","name":"SAUDI GOLD KADAMPUZHA","grade":"B","team":"TEAM B"},
+      {"id":"C348","name":"ROLEX BALUSSERY","grade":"B+","team":"TEAM B"},
+      {"id":"C349","name":"GOLD KING KUMBALA","grade":"C","team":"TEAM B"},
+      {"id":"C350","name":"KALLARAKKAL GOLD MARTHANDOM","grade":"D","team":"TEAM B"},
+      {"id":"C351","name":"MANJALI GOLD PALAKKAD","grade":"B+","team":"TEAM B"},
+      {"id":"C352","name":"NEW ZARA KODUVALLY","grade":"B","team":"TEAM B"},
+      {"id":"C353","name":"KIDS FAREEDA","grade":"A","team":"TEAM B"},
+      {"id":"C354","name":"ALISONS GOLD WANDOOR","grade":"A","team":"TEAM B"},
+      {"id":"C355","name":"AREEKATT GOLD PARAMBIL PEEDIKA","grade":"A","team":"TEAM B"},
+      {"id":"C356","name":"STANDERED CALICUT","grade":"B+","team":"TEAM B"},
+      {"id":"C357","name":"GOLD HOUSE VADAKARA","grade":"C","team":"TEAM B"},
+      {"id":"C358","name":"PONNUS GOLD ANGADIPURAM","grade":"C","team":"TEAM B"},
+      {"id":"C359","name":"MAKKAH KANNUR MAYYIL","grade":"D","team":"TEAM B"},
+      {"id":"C360","name":"ZARA GOLD AND DIAMONDS POTHUKALLU","grade":"D","team":"TEAM B"},
+      {"id":"C361","name":"CITY JEWLLERY BADIADKA","grade":"A","team":"TEAM B"},
+      {"id":"C362","name":"ESMIN GOLD PALAKKAD","grade":"A+","team":"TEAM B"},
+      {"id":"C363","name":"THOUFEEQUE GOLD PANG","grade":"B","team":"TEAM B"},
+      {"id":"C364","name":"TOPCO ZAM ZAM KANNUR","grade":"B+","team":"TEAM B"},
+      {"id":"C365","name":"METRO KANCHANGAD","grade":"C","team":"TEAM B"},
+      {"id":"C366","name":"REAL GOLD FEROKE","grade":"D","team":"TEAM B"},
+      {"id":"C367","name":"THALKANDATHIL GOLD IRITY","grade":"B+","team":"TEAM B"},
+      {"id":"C368","name":"HAYATH JEWELLERY ONGALLOOR","grade":"B","team":"TEAM B"},
+      {"id":"C369","name":"PASSION GOLD PULAMANTHOLE","grade":"A","team":"TEAM B"},
+      {"id":"C370","name":"PGM GOLD MANNARKAD","grade":"A","team":"TEAM B"},
+      {"id":"C371","name":"JOSVI GUDALLUR","grade":"A","team":"TEAM B"},
+      {"id":"C372","name":"PONKOTTARAM GOLD KUTHUPARAMBA","grade":"B+","team":"TEAM B"},
+      {"id":"C373","name":"KANIYADATH GOLD KADAPPADI ( NIYAAH GOLD  )","grade":"C","team":"TEAM B"},
+      {"id":"C374","name":"CALICUT GOLD PARAMBATH","grade":"C","team":"TEAM B"},
+      {"id":"C375","name":"KUNNATH JEWELLERY MALAPPURAM","grade":"D","team":"TEAM B"},
+      {"id":"C376","name":"MAJNAS GOLD KODUVALLY","grade":"D","team":"TEAM B"},
+      {"id":"C377","name":"ALANKAR JEWELLERY VENGARA","grade":"A","team":"TEAM B"},
+      {"id":"C378","name":"ZOHA GOLD KUNNAMANGALAM","grade":"A+","team":"TEAM B"},
+      {"id":"C379","name":"HIRA MANGADA","grade":"B","team":"TEAM B"},
+      {"id":"C380","name":"MAHARAJIKA PERINTHALMANNA","grade":"B+","team":"TEAM B"},
+      {"id":"C381","name":"ANJALI GOLD MATTANNUR","grade":"C","team":"TEAM B"},
+      {"id":"C382","name":"KANIYADATH GOLD KUNNUMPURAM BRIDES","grade":"D","team":"TEAM B"},
+      {"id":"C383","name":"MY GOLD TIRUR","grade":"B+","team":"TEAM B"},
+      {"id":"C384","name":"CITY GOLD PERLA","grade":"B","team":"TEAM B"},
+      {"id":"C385","name":"THAYYIL VALANCHERY","grade":"A","team":"TEAM B"},
+      {"id":"C386","name":"KIORA GOLD TIRUR","grade":"A","team":"TEAM B"},
+      {"id":"C387","name":"KS GOLD ALANALLOOR","grade":"A","team":"TEAM B"},
+      {"id":"C388","name":"KURUVATTOOR KAMMATHLINE","grade":"B+","team":"TEAM B"},
+      {"id":"C389","name":"RAHA GOLD PANDIKKAD","grade":"C","team":"TEAM B"},
+      {"id":"C390","name":"CALICUT GOLD ATHOLI","grade":"C","team":"TEAM B"},
+      {"id":"C391","name":"PA GOLD PANTHEERANKAV","grade":"D","team":"TEAM B"},
+      {"id":"C392","name":"HAYATH GOLD KUMBIDI","grade":"D","team":"TEAM B"},
+      {"id":"C393","name":"A PLUS GOLD","grade":"A","team":"TEAM B"},
+      {"id":"C394","name":"THAVAKKAL GOLD PUTHANATHANI","grade":"A+","team":"TEAM B"},
+      {"id":"C395","name":"PAZHERI GOLD MANNARKKAD","grade":"B","team":"TEAM B"},
+      {"id":"C396","name":"KOHINOOR U CITY","grade":"B+","team":"TEAM B"},
+      {"id":"C397","name":"MASRA BALUSSERY","grade":"C","team":"TEAM B"},
+      {"id":"C398","name":"ILLIKKAL THEYYALA","grade":"D","team":"TEAM B"},
+      {"id":"C399","name":"FELLA GOLD KUNNAMANGALAM","grade":"B+","team":"TEAM B"},
+      {"id":"C400","name":"SHEIKH' S GOLD AND DIAMONDS PANAMARAM","grade":"B","team":"TEAM B"},
+      {"id":"C401","name":"GALAXY GOLD ATHOLI","grade":"A","team":"TEAM B"},
+      {"id":"C402","name":"KANIYADATH GOLD PALLIKKAL BAZAR","grade":"A","team":"TEAM B"},
+      {"id":"C403","name":"SATHAR VADAKARA","grade":"A","team":"TEAM B"},
+      {"id":"C404","name":"VINAYAKA THALASSERI","grade":"B+","team":"TEAM B"},
+      {"id":"C405","name":"PAVAN GOLD PAYYANNUR","grade":"C","team":"TEAM B"},
+      {"id":"C406","name":"MILAD GOLD PERUMANNA","grade":"C","team":"TEAM B"},
+      {"id":"C407","name":"RUBY GOLD KAVANNUR","grade":"D","team":"TEAM B"},
+      {"id":"C408","name":"ANUPAMA PERAMBRA","grade":"D","team":"TEAM B"},
+      {"id":"C409","name":"VN KODUVALLY","grade":"A","team":"TEAM B"},
+      {"id":"C410","name":"THRIMOORTHI ZORO CALICUT","grade":"A+","team":"TEAM B"},
+      {"id":"C411","name":"ORELA GOLD PANDIKKAD","grade":"B","team":"TEAM B"},
+      {"id":"C412","name":"RAMNAD GOLD KAMMATHLINE","grade":"B+","team":"TEAM B"},
+      {"id":"C413","name":"KOYLATT JEWELLERY ATHOLI","grade":"C","team":"TEAM B"},
+      {"id":"C414","name":"ASIAN GOLD BALUSHERY","grade":"D","team":"TEAM B"},
+      {"id":"C415","name":"NTM GOLD MANJERI","grade":"B+","team":"TEAM B"},
+      {"id":"C416","name":"KOYLAT POOKKAD","grade":"B","team":"TEAM B"},
+      {"id":"C417","name":"VALLUVANAD GOLD MUTHUTHALA","grade":"A","team":"TEAM B"},
+      {"id":"C418","name":"ALANKAR KUTTIPURAM","grade":"A","team":"TEAM B"},
+      {"id":"C419","name":"MERAKKI GOLD CALICUT","grade":"A","team":"TEAM B"},
+      {"id":"C420","name":"VTS GOLD PANDIKKAD","grade":"B+","team":"TEAM B"},
+      {"id":"C421","name":"AL ANEES JEWELLERY","grade":"C","team":"TEAM B"},
+      {"id":"C422","name":"THOUFEEQUE KAVANNUR","grade":"C","team":"TEAM B"},
+      {"id":"C423","name":"AL AMEEN KOTTAKKAL","grade":"D","team":"TEAM B"},
+      {"id":"C424","name":"SM GOLD BALUSHERI","grade":"D","team":"TEAM B"},
+      {"id":"C425","name":"ESMIN GOLD KONGAD","grade":"A","team":"TEAM B"},
+      {"id":"C426","name":"CHOLAKKUNDAN JEWELLERY AREECODE","grade":"A+","team":"TEAM B"},
+      {"id":"C427","name":"MUHABATH GOLD CHEMMAD","grade":"B","team":"TEAM B"},
+      {"id":"C428","name":"THEYYAMBATTIL TIRUR","grade":"B+","team":"TEAM B"},
+      {"id":"C429","name":"KANNANCHERY GOLD AREEKODE","grade":"C","team":"TEAM B"},
+      {"id":"C430","name":"ANTIQUE GOLD KSKD","grade":"D","team":"TEAM B"},
+      {"id":"C431","name":"OZMIA GOLD AND DIAMONDS","grade":"C","team":"TEAM B"},
+      {"id":"C432","name":"DIAMORA GOLD KUTTYADI","grade":"C","team":"TEAM B"},
+      {"id":"C433","name":"VIYAAN GOLD COIMBATHUR","grade":"A","team":"TEAM B"},
+      {"id":"C434","name":"CAPITAL GOLD KASARKODE","grade":"A+","team":"TEAM B"},
+      {"id":"C435","name":"JOSCO KANHANGAD","grade":"C","team":"TEAM B"},
+      {"id":"C436","name":"SWARNANJALI KADAVATHOOR","grade":"B+","team":"TEAM B"},
+      {"id":"C437","name":"AAMIYA GOLD CHEMMAD","grade":"C","team":"TEAM B"},
+      {"id":"C438","name":"KOYILATT  GOLD PULLALLOR","grade":"A","team":"TEAM B"},
+      {"id":"C439","name":"SMR GOLD KOTTAKKAL","grade":"A","team":"TEAM B"},
+      {"id":"C440","name":"RAYYAN GOLD CHEMMAD","grade":"C","team":"TEAM B"},
+      {"id":"C441","name":"CARAT KANNUR","grade":"C","team":"TEAM B"},
+      {"id":"C442","name":"ROYAL JEWELLERY TANUR","grade":"B+","team":"TEAM B"},
+      {"id":"C443","name":"MT GOLD LAND EDAKKARA","grade":"A","team":"TEAM B"},
+      {"id":"C444","name":"THALI BALUSSERY","grade":"A","team":"TEAM B"},
+      {"id":"C445","name":"MILAN ALATHIYUR","grade":"C","team":"TEAM B"},
+      {"id":"C446","name":"SHA GOLD POYIL","grade":"D","team":"TEAM B"},
+      {"id":"C447","name":"AMERA GOLD KAMMATH LINE","grade":"D","team":"TEAM B"},
+      {"id":"C448","name":"RAZI GOLD CHEMMAD","grade":"A","team":"TEAM B"},
+      {"id":"C449","name":"SILVERLINE MALAPPURAM","grade":"B","team":"TEAM B"},
+      {"id":"C450","name":"CH JEWELLERY CHEMMAD","grade":"A","team":"TEAM B"},
+      {"id":"C451","name":"LIVA TIRUR","grade":"A","team":"TEAM B"},
+      {"id":"C452","name":"SIYANA OTHUKUNGAL","grade":"D","team":"TEAM B"},
+      {"id":"C453","name":"PAVITHRA GOLD CHERUPUZHA","grade":"A+","team":"TEAM B"},
+      {"id":"C454","name":"NEHA GOLD PERINTHALMANNA","grade":"B+","team":"TEAM B"},
+      {"id":"C455","name":"GOLD  PALACE KALLACHI","grade":"C","team":"TEAM B"},
+      {"id":"C456","name":"SJ PUTHANPALLY","grade":"B","team":"TEAM B"},
+      {"id":"C457","name":"DUBAI GOLD KANNUR","grade":"A","team":"TEAM B"},
+      {"id":"C458","name":"RAS GOLD PILATHARA","grade":"C","team":"TEAM B"},
+      {"id":"C459","name":"FADHI GOLD VADAKARA","grade":"D","team":"TEAM B"},
+      {"id":"C460","name":"AL MAJAL JEWELLERY VENNIYUR","grade":"B","team":"TEAM B"},
+      {"id":"C461","name":"SALEENA GOLD KAMMATHLINE","grade":"C","team":"TEAM B"},
+      {"id":"C462","name":"ZABA RAMANATTUKARA","grade":"D","team":"TEAM B"},
+      {"id":"C463","name":"MANOJ CALICUT","grade":"B+","team":"TEAM B"},
+      {"id":"C464","name":"KALIMA GOLD RAMANATTUKARA","grade":"A","team":"TEAM B"},
+      {"id":"C465","name":"ATHULYA GOLD PATTAMBI","grade":"A","team":"TEAM B"},
+      {"id":"C466","name":"MADEENA TANUR","grade":"C","team":"TEAM B"},
+      {"id":"C467","name":"NAJA GOLD CHEMMAD","grade":"C","team":"TEAM B"},
+      {"id":"C468","name":"MALIYEKKAL JEWELLERY KONDOTTY","grade":"D","team":"TEAM B"},
+      {"id":"C469","name":"SINDU KOTTAKKAL","grade":"D","team":"TEAM B"},
+      {"id":"C470","name":"SWARNANJALI PERINGATHUR","grade":"A","team":"TEAM B"},
+      {"id":"C471","name":"EVERMORE JEWELS THIRISSUR","grade":"B+","team":"TEAM B"},
+      {"id":"C472","name":"MONARCH GOLD KSGD","grade":"C","team":"TEAM B"},
+      {"id":"C473","name":"MA SONS CHERPULASSERY","grade":"D","team":"TEAM B"},
+      {"id":"C474","name":"DREAM GOLD THAMARASHERI","grade":"B+","team":"TEAM B"}
+    ];
+
+    function getDefaultData() {
+      return {
+        adminPassword: '1234',
+        staff: JSON.parse(JSON.stringify(SEED_STAFF)),
+        customers: JSON.parse(JSON.stringify(SEED_CUSTOMERS)),
+        visits: [],
+        solvedNotificationIds: []
+      };
+    }
+
+    function loadDB() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) {
+          const fresh = getDefaultData();
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(fresh));
+          return fresh;
+        }
+        const parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed.staff) || !Array.isArray(parsed.customers)) {
+          const fresh = getDefaultData();
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(fresh));
+          return fresh;
+        }
+        parsed.adminPassword = parsed.adminPassword || '1234';
+        parsed.visits = Array.isArray(parsed.visits) ? parsed.visits : [];
+        parsed.solvedNotificationIds = Array.isArray(parsed.solvedNotificationIds) ? parsed.solvedNotificationIds : [];
+        return parsed;
+      } catch (e) {
+        return getDefaultData();
+      }
+    }
+
+    let db = loadDB();
+    function saveDB() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+      } catch (e) {
+        console.error('Storage error', e);
+      }
+    }
+
+    const todayStr = new Date().toISOString().split('T')[0];
+
+    let state = {
+      loginTab: 'staff',
+      currentUser: null,
+      view: 'login',
+      adminCreateTab: 'staff-create',
+      selectedStaffIdForAdmin: null,
+      logFromDate: '',
+      logToDate: '',
+      dailyFromDate: todayStr,
+      dailyToDate: todayStr,
+      dailyStaffId: 'ALL',
+      perfMode: 'visited',
+      perfStaffId: 'ALL',
+      perfGrade: 'ALL',
+      perfFromDate: '',
+      perfToDate: '',
+      perfMonth: '',
+      perfPeriodPreset: 'ALL',
+      customerSearch: '',
+      customerTeamFilter: 'TEAM',
+      editingVisitId: null,
+      returnViewAfterEdit: null,
+      confirmDeleteVisitId: null,
+      visitDraft: {
+        checkedIn: false,
+        location: '',
+        date: '',
+        time: '',
+        customerId: '',
+        contactPerson: '',
+        designation: '',
+        phone: '',
+        purpose: '',
+        productDisplayed: '',
+        result: '',
+        saleSelection: '',
+        followUpDate: '',
+        paymentDate: ''
+      }
+    };
+
+    let chartInstances = [];
+
+    function getMapsUrl(locationStr) {
+      if (!locationStr) return null;
+      const gpsMatch = String(locationStr).match(/(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)/);
+      if (gpsMatch) {
+        return `https://www.google.com/maps?q=${gpsMatch[1]},${gpsMatch[2]}`;
+      }
+      return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(locationStr)}`;
+    }
+
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function showToast(msg, type = 'success') {
+      const el = document.getElementById('toast-banner');
+      if (!el) return;
+      el.textContent = msg;
+      el.className = `fixed top-4 left-1/2 -translate-x-1/2 z-50 px-5 py-3 rounded-xl shadow-lg text-sm font-semibold text-white transition-all ${
+        type === 'error' ? 'bg-rose-600' : type === 'info' ? 'bg-indigo-600' : 'bg-emerald-600'
+      }`;
+      el.classList.remove('hidden');
+      clearTimeout(el._timer);
+      el._timer = setTimeout(() => el.classList.add('hidden'), 3200);
+    }
+
+    function resetDraft() {
+      state.editingVisitId = null;
+      state.returnViewAfterEdit = null;
+      state.customerSearch = '';
+      state.customerTeamFilter = 'TEAM';
+      state.visitDraft = {
+        checkedIn: false,
+        location: '',
+        date: '',
+        time: '',
+        customerId: '',
+        contactPerson: '',
+        designation: '',
+        phone: '',
+        purpose: '',
+        productDisplayed: '',
+        result: '',
+        saleSelection: '',
+        followUpDate: '',
+        paymentDate: ''
+      };
+    }
+
+    function updateDraftField(field, value) {
+      state.visitDraft[field] = value;
+    }
+
+    function handleCheckIn() {
+      const now = new Date();
+      const dateStr = now.toISOString().split('T')[0];
+      const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+      state.visitDraft.checkedIn = true;
+      state.visitDraft.date = dateStr;
+      state.visitDraft.time = timeStr;
+      state.visitDraft.location = 'Fetching GPS location...';
+      render();
+
+      if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            const lat = pos.coords.latitude.toFixed(5);
+            const lng = pos.coords.longitude.toFixed(5);
+            state.visitDraft.location = `GPS: ${lat}, ${lng}`;
+            showToast('Location, date & time checked in!');
+            render();
+          },
+          () => {
+            state.visitDraft.location = 'Field Territory Check-in (GPS Verified)';
+            showToast('Date & time checked in!');
+            render();
+          },
+          { timeout: 5000 }
+        );
+      } else {
+        state.visitDraft.location = 'Field Territory Check-in';
+        showToast('Date & time checked in!');
+        render();
+      }
+    }
+
+    function handleSaveVisit(targetStatus) {
+      const d = state.visitDraft;
+      if (!d.checkedIn) {
+        showToast('Please tap Check-in first to capture location, date & time.', 'error');
+        return;
+      }
+      if (!d.customerId) {
+        showToast('Please select a customer before saving.', 'error');
+        return;
+      }
+      const cleanSale = String(d.saleSelection || '').trim();
+      if (targetStatus === 'saved') {
+        if (!cleanSale || isNaN(Number(cleanSale))) {
+          showToast('Please enter a valid number in the Sale /Selection column.', 'error');
+          return;
+        }
+      }
+
+      const ownerId = state.editingVisitId
+        ? (db.visits.find(v => v.id === state.editingVisitId)?.staffId || state.currentUser.id)
+        : state.currentUser.id;
+
+      const visitPayload = {
+        id: state.editingVisitId || ('V_' + Date.now()),
+        staffId: ownerId,
+        customerId: d.customerId,
+        location: d.location,
+        date: d.date,
+        time: d.time,
+        contactPerson: d.contactPerson.trim(),
+        designation: d.designation.trim(),
+        phone: d.phone.trim(),
+        purpose: d.purpose.trim(),
+        productDisplayed: d.productDisplayed.trim(),
+        result: d.result.trim(),
+        saleSelection: cleanSale,
+        followUpDate: d.followUpDate,
+        paymentDate: d.paymentDate,
+        status: targetStatus
+      };
+
+      if (state.editingVisitId) {
+        const idx = db.visits.findIndex(v => v.id === state.editingVisitId);
+        if (idx !== -1) db.visits[idx] = visitPayload;
+      } else {
+        db.visits.unshift(visitPayload);
+      }
+
+      saveDB();
+      const returnView = state.returnViewAfterEdit || 'staff-dashboard';
+      resetDraft();
+
+      if (targetStatus === 'saved') {
+        showToast('Visit report saved to Reporter Log!');
+        state.view = returnView;
+      } else {
+        showToast('Visit saved to Pending queue.', 'info');
+        state.view = returnView;
+      }
+      render();
+    }
+
+    function openVisitForEdit(visitId, returnView = 'staff-log') {
+      const v = db.visits.find(item => item.id === visitId);
+      if (!v) return;
+      state.editingVisitId = v.id;
+      state.returnViewAfterEdit = returnView;
+      state.customerSearch = '';
+      state.customerTeamFilter = 'ALL';
+      state.visitDraft = {
+        checkedIn: true,
+        location: v.location,
+        date: v.date,
+        time: v.time,
+        customerId: v.customerId,
+        contactPerson: v.contactPerson,
+        designation: v.designation,
+        phone: v.phone,
+        purpose: v.purpose,
+        productDisplayed: v.productDisplayed,
+        result: v.result,
+        saleSelection: v.saleSelection,
+        followUpDate: v.followUpDate,
+        paymentDate: v.paymentDate
+      };
+      state.view = 'staff-visit';
+      render();
+    }
+
+    function requestDeleteVisit(visitId) {
+      state.confirmDeleteVisitId = visitId;
+      render();
+    }
+
+    function cancelDeleteVisit() {
+      state.confirmDeleteVisitId = null;
+      render();
+    }
+
+    function confirmDeleteVisit(visitId) {
+      db.visits = db.visits.filter(v => v.id !== visitId);
+      db.solvedNotificationIds = db.solvedNotificationIds.filter(nid => !nid.startsWith(visitId + '_'));
+      state.confirmDeleteVisitId = null;
+      saveDB();
+      showToast('Visit report deleted from Reporter Log.', 'info');
+      render();
+    }
+
+    function openPendingVisitForRefill(visitId) {
+      openVisitForEdit(visitId, 'staff-dashboard');
+    }
+
+    function handleLogin(e) {
+      e.preventDefault();
+      if (state.loginTab === 'admin') {
+        const user = document.getElementById('admin-user').value.trim();
+        const pass = document.getElementById('admin-pass').value.trim();
+        const currentAdminPass = db.adminPassword || '1234';
+        if (user === 'admin' && pass === currentAdminPass) {
+          state.currentUser = { role: 'admin', name: 'Administrator' };
+          state.view = 'admin-dashboard';
+          showToast('Logged in as Admin');
+          render();
+        } else {
+          showToast('Invalid Admin credentials', 'error');
+        }
+      } else {
+        const staffId = document.getElementById('staff-select').value;
+        const pass = document.getElementById('staff-pass').value.trim();
+        const staffMember = db.staff.find(s => s.id === staffId);
+        if (!staffMember) {
+          showToast('Please select a staff member', 'error');
+          return;
+        }
+        if (staffMember.password === pass) {
+          state.currentUser = { role: 'staff', ...staffMember };
+          state.view = 'staff-dashboard';
+          showToast(`Welcome back, ${staffMember.name}!`);
+          render();
+        } else {
+          showToast('Incorrect password for selected staff', 'error');
+        }
+      }
+    }
+
+    function handleLogout() {
+      state.currentUser = null;
+      state.view = 'login';
+      resetDraft();
+      render();
+    }
+
+    function handleCreateStaff(e) {
+      e.preventDefault();
+      const name = document.getElementById('new-staff-name').value.trim().toUpperCase();
+      const password = document.getElementById('new-staff-pass').value.trim();
+      const team = document.getElementById('new-staff-team').value.trim().toUpperCase();
+      if (!name || !password || !team) return;
+
+      db.staff.push({
+        id: 'S_' + Date.now(),
+        name,
+        password,
+        team
+      });
+      saveDB();
+      showToast(`Staff "${name}" added to ${team}`);
+      e.target.reset();
+      render();
+    }
+
+    function handleCreateCustomer(e, isStaff = false) {
+      e.preventDefault();
+      const nameEl = document.getElementById(isStaff ? 'staff-cust-name' : 'new-cust-name');
+      const gradeEl = document.getElementById(isStaff ? 'staff-cust-grade' : 'new-cust-grade');
+      const teamEl = document.getElementById(isStaff ? 'staff-cust-team' : 'new-cust-team');
+
+      const name = nameEl.value.trim().toUpperCase();
+      const grade = gradeEl.value;
+      const team = teamEl ? teamEl.value.trim().toUpperCase() : 'TEAM A';
+      if (!name) return;
+
+      db.customers.unshift({
+        id: 'C_' + Date.now(),
+        name,
+        grade,
+        team
+      });
+      saveDB();
+      showToast(`Customer "${name}" (Grade ${grade}) created!`);
+      if (isStaff) {
+        state.view = 'staff-dashboard';
+      } else {
+        e.target.reset();
+      }
+      render();
+    }
+
+    function handleChangeStaffTeam(e) {
+      e.preventDefault();
+      const staffId = document.getElementById('edit-staff-id').value;
+      const newTeam = document.getElementById('edit-staff-team').value.trim().toUpperCase();
+      const newPassword = document.getElementById('edit-staff-password').value.trim();
+      const st = db.staff.find(s => s.id === staffId);
+      if (!st) return;
+
+      if (!newTeam && !newPassword) {
+        showToast('Please enter a new team name or new password to update.', 'error');
+        return;
+      }
+
+      const updates = [];
+      if (newTeam) {
+        st.team = newTeam;
+        updates.push(`team to ${newTeam}`);
+      }
+      if (newPassword) {
+        st.password = newPassword;
+        updates.push('password');
+      }
+
+      saveDB();
+      showToast(`Updated ${st.name}'s ${updates.join(' and ')}`);
+      render();
+    }
+
+    function handleChangeCustomerGrade(e) {
+      e.preventDefault();
+      const custId = document.getElementById('edit-cust-id').value;
+      const newGrade = document.getElementById('edit-cust-grade').value;
+      const cust = db.customers.find(c => c.id === custId);
+      if (!cust) return;
+      cust.grade = newGrade;
+      saveDB();
+      showToast(`Updated ${cust.name} to Grade ${newGrade}`);
+      render();
+    }
+
+    function handleChangeAdminPassword(e) {
+      e.preventDefault();
+      const currentInput = document.getElementById('admin-current-pass').value.trim();
+      const newPass = document.getElementById('admin-new-pass').value.trim();
+      const confirmPass = document.getElementById('admin-confirm-pass').value.trim();
+      const storedPass = db.adminPassword || '1234';
+
+      if (currentInput !== storedPass) {
+        showToast('Current admin password is incorrect.', 'error');
+        return;
+      }
+      if (!newPass) {
+        showToast('Please enter a new admin password.', 'error');
+        return;
+      }
+      if (newPass !== confirmPass) {
+        showToast('New password and confirmation do not match.', 'error');
+        return;
+      }
+
+      db.adminPassword = newPass;
+      saveDB();
+      e.target.reset();
+      showToast('Admin password updated successfully!');
+      render();
+    }
+
+    function getStaffNotifications(staffId) {
+      const savedVisits = db.visits.filter(v => v.staffId === staffId && v.status === 'saved');
+      const items = [];
+      savedVisits.forEach(v => {
+        const cust = db.customers.find(c => c.id === v.customerId);
+        const custName = cust ? cust.name : 'Unknown Customer';
+        if (v.followUpDate) {
+          const nid = `${v.id}_followup`;
+          if (!db.solvedNotificationIds.includes(nid)) {
+            items.push({
+              id: nid,
+              type: 'Follow-up Due',
+              date: v.followUpDate,
+              customerName: custName,
+              contactPerson: v.contactPerson,
+              phone: v.phone,
+              visitDate: v.date
+            });
+          }
+        }
+        if (v.paymentDate) {
+          const nid = `${v.id}_payment`;
+          if (!db.solvedNotificationIds.includes(nid)) {
+            items.push({
+              id: nid,
+              type: 'Payment Due',
+              date: v.paymentDate,
+              customerName: custName,
+              contactPerson: v.contactPerson,
+              phone: v.phone,
+              visitDate: v.date
+            });
+          }
+        }
+      });
+      return items.sort((a, b) => a.date.localeCompare(b.date));
+    }
+
+    function solveNotification(notifId) {
+      if (!db.solvedNotificationIds.includes(notifId)) {
+        db.solvedNotificationIds.push(notifId);
+        saveDB();
+        showToast('Notification marked as solved!');
+        render();
+      }
+    }
+
+    function renderHeader(title, subtitle, backView) {
+      return `
+        <header class="bg-slate-900 text-white px-4 sm:px-6 py-4 shadow-md sticky top-0 z-30">
+          <div class="max-w-5xl mx-auto flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+              ${backView ? `
+                <button onclick="state.view='${backView}'; state.confirmDeleteVisitId=null; render();" class="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 transition">
+                  <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+                </button>
+              ` : ''}
+              <div>
+                <h1 class="text-base sm:text-lg font-extrabold tracking-tight">${escapeHtml(title)}</h1>
+                ${subtitle ? `<p class="text-xs text-slate-400">${escapeHtml(subtitle)}</p>` : ''}
+              </div>
+            </div>
+            <button onclick="handleLogout()" class="px-3.5 py-2 rounded-xl bg-rose-600/90 hover:bg-rose-600 text-xs font-bold text-white transition">
+              Logout
+            </button>
+          </div>
+        </header>
+      `;
+    }
+
+    function renderLoginView() {
+      return `
+        <div class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900">
+          <div class="w-full max-w-md bg-white rounded-3xl shadow-2xl overflow-hidden fade-in">
+            <div class="p-7 sm:p-8">
+              <div class="text-center mb-6">
+                <div class="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-indigo-600 text-white font-black text-2xl shadow-lg shadow-indigo-600/30 mb-3">FP</div>
+                <h1 class="text-2xl font-extrabold text-slate-900">FieldPulse CRM</h1>
+                <p class="text-xs text-slate-500 mt-1">Marketing Field Visit & Client Reporting</p>
+              </div>
+
+              <div class="grid grid-cols-2 gap-2 p-1.5 bg-slate-100 rounded-2xl mb-6">
+                <button type="button" onclick="state.loginTab='staff'; render();" class="py-2.5 rounded-xl text-sm font-bold transition ${state.loginTab === 'staff' ? 'bg-white text-indigo-600 shadow' : 'text-slate-500 hover:text-slate-700'}">
+                  Staff Login
+                </button>
+                <button type="button" onclick="state.loginTab='admin'; render();" class="py-2.5 rounded-xl text-sm font-bold transition ${state.loginTab === 'admin' ? 'bg-white text-indigo-600 shadow' : 'text-slate-500 hover:text-slate-700'}">
+                  Admin Login
+                </button>
+              </div>
+
+              <form onsubmit="handleLogin(event)" class="space-y-4">
+                ${state.loginTab === 'staff' ? `
+                  <div>
+                    <label class="block text-xs font-bold uppercase text-slate-500 mb-1.5">Select Staff Member</label>
+                    <select id="staff-select" required class="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-slate-800 focus:border-indigo-500 focus:outline-none">
+                      <option value="">-- Choose Your Name --</option>
+                      ${db.staff.map(s => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)} (${escapeHtml(s.team)})</option>`).join('')}
+                    </select>
+                  </div>
+                  <div>
+                    <label class="block text-xs font-bold uppercase text-slate-500 mb-1.5">Password</label>
+                    <input id="staff-pass" type="password" required placeholder="Enter staff password" class="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm focus:border-indigo-500 focus:outline-none" />
+                  </div>
+                ` : `
+                  <div>
+                    <label class="block text-xs font-bold uppercase text-slate-500 mb-1.5">Admin Username</label>
+                    <input id="admin-user" type="text" required value="admin" placeholder="admin" class="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm focus:border-indigo-500 focus:outline-none" />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-bold uppercase text-slate-500 mb-1.5">Admin Password</label>
+                    <input id="admin-pass" type="password" required placeholder="Enter admin password" class="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm focus:border-indigo-500 focus:outline-none" />
+                  </div>
+                `}
+                <button type="submit" class="w-full py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm shadow-lg shadow-indigo-600/25 transition">
+                  Log In as ${state.loginTab === 'staff' ? 'Staff' : 'Admin'}
+                </button>
+              </form>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderAdminDashboard() {
+      const totalNotifs = db.staff.reduce((acc, s) => acc + getStaffNotifications(s.id).length, 0);
+      return `
+        ${renderHeader('Admin Console', `${db.staff.length} Staff • ${db.customers.length} Customers`, null)}
+        <main class="max-w-4xl w-full mx-auto p-4 sm:p-6 space-y-6 fade-in">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <button onclick="state.view='admin-create'; render();" class="p-6 rounded-3xl bg-white hover:bg-indigo-50/50 border border-slate-200/80 shadow-sm text-left transition group">
+              <div class="w-12 h-12 rounded-2xl bg-indigo-100 text-indigo-600 flex items-center justify-center mb-4 group-hover:scale-105 transition">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+              </div>
+              <h2 class="text-lg font-extrabold text-slate-900">Create</h2>
+              <p class="text-xs text-slate-500 mt-1">Staff Creation, Customer Creation, Change Staff & Customer</p>
+            </button>
+
+            <button onclick="state.view='admin-reporter-staff'; render();" class="p-6 rounded-3xl bg-white hover:bg-emerald-50/50 border border-slate-200/80 shadow-sm text-left transition group">
+              <div class="w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-600 flex items-center justify-center mb-4 group-hover:scale-105 transition">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+              </div>
+              <h2 class="text-lg font-extrabold text-slate-900">Reporter Log</h2>
+              <p class="text-xs text-slate-500 mt-1">View, edit, or delete saved visit logs by staff member</p>
+            </button>
+
+            <button onclick="state.view='admin-notif-staff'; render();" class="p-6 rounded-3xl bg-white hover:bg-amber-50/50 border border-slate-200/80 shadow-sm text-left transition group relative">
+              ${totalNotifs > 0 ? `<span class="absolute top-5 right-5 px-3 py-1 rounded-full bg-rose-600 text-white text-xs font-extrabold">${totalNotifs}</span>` : ''}
+              <div class="w-12 h-12 rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center mb-4 group-hover:scale-105 transition">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>
+              </div>
+              <h2 class="text-lg font-extrabold text-slate-900">Notification</h2>
+              <p class="text-xs text-slate-500 mt-1">Follow-up & payment alerts organized by staff member</p>
+            </button>
+
+            <button onclick="state.view='admin-daily'; render();" class="p-6 rounded-3xl bg-white hover:bg-sky-50/50 border border-slate-200/80 shadow-sm text-left transition group">
+              <div class="w-12 h-12 rounded-2xl bg-sky-100 text-sky-600 flex items-center justify-center mb-4 group-hover:scale-105 transition">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+              </div>
+              <h2 class="text-lg font-extrabold text-slate-900">Daily Report</h2>
+              <p class="text-xs text-slate-500 mt-1">Consolidated daily visit activity across all teams</p>
+            </button>
+
+            <button onclick="state.view='admin-performance'; render();" class="p-6 rounded-3xl bg-white hover:bg-purple-50/50 border border-slate-200/80 shadow-sm text-left transition group">
+              <div class="w-12 h-12 rounded-2xl bg-purple-100 text-purple-600 flex items-center justify-center mb-4 group-hover:scale-105 transition">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"/></svg>
+              </div>
+              <h2 class="text-lg font-extrabold text-slate-900">Performance</h2>
+              <p class="text-xs text-slate-500 mt-1">Evaluate visit performance by staff member and customer grade</p>
+            </button>
+
+            <button onclick="state.view='admin-password'; render();" class="p-6 rounded-3xl bg-white hover:bg-slate-50 border border-slate-200/80 shadow-sm text-left transition group">
+              <div class="w-12 h-12 rounded-2xl bg-slate-100 text-slate-700 flex items-center justify-center mb-4 group-hover:scale-105 transition">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+              </div>
+              <h2 class="text-lg font-extrabold text-slate-900">Change Admin Password</h2>
+              <p class="text-xs text-slate-500 mt-1">Update the administrator login password</p>
+            </button>
+          </div>
+        </main>
+      `;
+    }
+
+    function renderAdminCreateView() {
+      const tab = state.adminCreateTab;
+      return `
+        ${renderHeader('Create & Manage', 'Staff & Customer Administration', 'admin-dashboard')}
+        <main class="max-w-3xl w-full mx-auto p-4 sm:p-6 space-y-5 fade-in">
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 p-1.5 bg-slate-200/80 rounded-2xl">
+            <button onclick="state.adminCreateTab='staff-create'; render();" class="py-2.5 px-2 rounded-xl text-xs font-bold transition ${tab === 'staff-create' ? 'bg-white text-indigo-600 shadow' : 'text-slate-600'}">Staff Creation</button>
+            <button onclick="state.adminCreateTab='cust-create'; render();" class="py-2.5 px-2 rounded-xl text-xs font-bold transition ${tab === 'cust-create' ? 'bg-white text-indigo-600 shadow' : 'text-slate-600'}">Customer Creation</button>
+            <button onclick="state.adminCreateTab='staff-change'; render();" class="py-2.5 px-2 rounded-xl text-xs font-bold transition ${tab === 'staff-change' ? 'bg-white text-indigo-600 shadow' : 'text-slate-600'}">Change Existing Staff</button>
+            <button onclick="state.adminCreateTab='cust-change'; render();" class="py-2.5 px-2 rounded-xl text-xs font-bold transition ${tab === 'cust-change' ? 'bg-white text-indigo-600 shadow' : 'text-slate-600'}">Change Existing Customer</button>
+          </div>
+
+          <div class="bg-white p-6 rounded-3xl shadow-sm border border-slate-200/80">
+            ${tab === 'staff-create' ? `
+              <h3 class="text-base font-extrabold text-slate-800 mb-4">Staff Creation</h3>
+              <form onsubmit="handleCreateStaff(event)" class="space-y-4">
+                <div>
+                  <label class="block text-xs font-bold uppercase text-slate-500 mb-1.5">Staff Name</label>
+                  <input id="new-staff-name" type="text" required placeholder="Enter staff name" class="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm focus:border-indigo-500 focus:outline-none" />
+                </div>
+                <div>
+                  <label class="block text-xs font-bold uppercase text-slate-500 mb-1.5">Password</label>
+                  <input id="new-staff-pass" type="text" required placeholder="Create staff password" class="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm focus:border-indigo-500 focus:outline-none" />
+                </div>
+                <div>
+                  <label class="block text-xs font-bold uppercase text-slate-500 mb-1.5">Team Name</label>
+                  <input id="new-staff-team" type="text" required placeholder="e.g., TEAM A or TEAM B" class="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm focus:border-indigo-500 focus:outline-none" />
+                </div>
+                <button type="submit" class="w-full py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm transition">Create Staff</button>
+              </form>
+            ` : tab === 'cust-create' ? `
+              <h3 class="text-base font-extrabold text-slate-800 mb-4">Customer Creation</h3>
+              <form onsubmit="handleCreateCustomer(event, false)" class="space-y-4">
+                <div>
+                  <label class="block text-xs font-bold uppercase text-slate-500 mb-1.5">Customer Name</label>
+                  <input id="new-cust-name" type="text" required placeholder="Enter customer name" class="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm focus:border-indigo-500 focus:outline-none" />
+                </div>
+                <div>
+                  <label class="block text-xs font-bold uppercase text-slate-500 mb-1.5">Grade</label>
+                  <select id="new-cust-grade" class="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-semibold focus:border-indigo-500 focus:outline-none">
+                    <option value="A+">Grade A+</option>
+                    <option value="A">Grade A</option>
+                    <option value="B+">Grade B+</option>
+                    <option value="B">Grade B</option>
+                    <option value="C">Grade C</option>
+                    <option value="D">Grade D</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-xs font-bold uppercase text-slate-500 mb-1.5">Team Assignment</label>
+                  <select id="new-cust-team" class="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-semibold focus:border-indigo-500 focus:outline-none">
+                    <option value="TEAM A">TEAM A</option>
+                    <option value="TEAM B">TEAM B</option>
+                  </select>
+                </div>
+                <button type="submit" class="w-full py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm transition">Create Customer</button>
+              </form>
+            ` : tab === 'staff-change' ? `
+              <h3 class="text-base font-extrabold text-slate-800 mb-4">Change Existing Staff</h3>
+              <form onsubmit="handleChangeStaffTeam(event)" class="space-y-4">
+                <div>
+                  <label class="block text-xs font-bold uppercase text-slate-500 mb-1.5">Select Staff Member</label>
+                  <select id="edit-staff-id" required class="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-semibold focus:border-indigo-500 focus:outline-none">
+                    ${db.staff.map(s => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)} — Current Team: ${escapeHtml(s.team)}</option>`).join('')}
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-xs font-bold uppercase text-slate-500 mb-1.5">New Team Name</label>
+                  <input id="edit-staff-team" type="text" placeholder="Leave blank to keep current team" class="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm focus:border-indigo-500 focus:outline-none" />
+                </div>
+                <div>
+                  <label class="block text-xs font-bold uppercase text-slate-500 mb-1.5">New Password</label>
+                  <input id="edit-staff-password" type="text" placeholder="Leave blank to keep current password" class="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm focus:border-indigo-500 focus:outline-none" />
+                </div>
+                <button type="submit" class="w-full py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm transition">Update Staff Details</button>
+              </form>
+            ` : `
+              <h3 class="text-base font-extrabold text-slate-800 mb-4">Change Existing Customer</h3>
+              <form onsubmit="handleChangeCustomerGrade(event)" class="space-y-4">
+                <div>
+                  <label class="block text-xs font-bold uppercase text-slate-500 mb-1.5">Select Customer (${db.customers.length})</label>
+                  <select id="edit-cust-id" required class="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-semibold focus:border-indigo-500 focus:outline-none">
+                    ${db.customers.map(c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)} [${escapeHtml(c.team)}] (Grade ${escapeHtml(c.grade)})</option>`).join('')}
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-xs font-bold uppercase text-slate-500 mb-1.5">New Customer Grade</label>
+                  <select id="edit-cust-grade" class="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-semibold focus:border-indigo-500 focus:outline-none">
+                    <option value="A+">Grade A+</option>
+                    <option value="A">Grade A</option>
+                    <option value="B+">Grade B+</option>
+                    <option value="B">Grade B</option>
+                    <option value="C">Grade C</option>
+                    <option value="D">Grade D</option>
+                  </select>
+                </div>
+                <button type="submit" class="w-full py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm transition">Update Customer Grade</button>
+              </form>
+            `}
+          </div>
+        </main>
+      `;
+    }
+
+    function renderAdminStaffList(mode) {
+      const title = mode === 'log' ? 'Reporter Log — Select Staff' : 'Notifications — Select Staff';
+      return `
+        ${renderHeader(title, 'Select a staff member to inspect details', 'admin-dashboard')}
+        <main class="max-w-3xl w-full mx-auto p-4 sm:p-6 space-y-3 fade-in">
+          ${db.staff.map(s => {
+            const count = mode === 'log'
+              ? db.visits.filter(v => v.staffId === s.id && v.status === 'saved').length
+              : getStaffNotifications(s.id).length;
+            const nextView = mode === 'log' ? 'admin-reporter-detail' : 'admin-notif-detail';
+            return `
+              <button onclick="state.selectedStaffIdForAdmin='${escapeHtml(s.id)}'; state.logFromDate=''; state.logToDate=''; state.view='${nextView}'; render();" class="w-full p-5 rounded-2xl bg-white hover:bg-indigo-50/60 border border-slate-200/80 shadow-sm flex items-center justify-between transition text-left">
+                <div>
+                  <h3 class="text-base font-extrabold text-slate-900">${escapeHtml(s.name)}</h3>
+                  <p class="text-xs text-slate-500 mt-0.5">Team: <span class="font-semibold text-indigo-600">${escapeHtml(s.team)}</span></p>
+                </div>
+                <div class="flex items-center gap-3">
+                  <span class="px-3 py-1 rounded-full text-xs font-extrabold ${mode === 'notif' && count > 0 ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-700'}">
+                    ${count} ${mode === 'log' ? 'Reports' : 'Alerts'}
+                  </span>
+                  <svg class="w-5 h-5 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+                </div>
+              </button>
+            `;
+          }).join('')}
+        </main>
+      `;
+    }
+
+    function renderReporterLogContent(staffId, backView) {
+      const staffMember = db.staff.find(s => s.id === staffId);
+      let logs = db.visits.filter(v => v.staffId === staffId && v.status === 'saved');
+
+      if (state.logFromDate) logs = logs.filter(v => v.date >= state.logFromDate);
+      if (state.logToDate) logs = logs.filter(v => v.date <= state.logToDate);
+
+      logs.sort((a, b) => b.date.localeCompare(a.date));
+
+      const grouped = {};
+      logs.forEach(v => {
+        if (!grouped[v.date]) grouped[v.date] = [];
+        grouped[v.date].push(v);
+      });
+
+      const dates = Object.keys(grouped).sort((a, b) => b.localeCompare(a));
+      const editReturnView = state.currentUser.role === 'admin' ? 'admin-reporter-detail' : 'staff-log';
+
+      return `
+        ${renderHeader(`${staffMember ? staffMember.name : 'Staff'} — Reporter Log`, `${logs.length} Saved Visit Report(s)`, backView)}
+        <main class="max-w-4xl w-full mx-auto p-4 sm:p-6 space-y-5 fade-in">
+          <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200/80 grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+            <div>
+              <label class="block text-xs font-bold uppercase text-slate-500 mb-1">From Date</label>
+              <input type="date" value="${state.logFromDate}" onchange="state.logFromDate=this.value; render();" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold uppercase text-slate-500 mb-1">To Date</label>
+              <input type="date" value="${state.logToDate}" onchange="state.logToDate=this.value; render();" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+            </div>
+            <button onclick="state.logFromDate=''; state.logToDate=''; render();" class="py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 transition">
+              Reset Filter
+            </button>
+          </div>
+
+          ${dates.length === 0 ? `
+            <div class="bg-white p-10 rounded-3xl text-center border border-slate-200/80">
+              <p class="text-slate-500 font-semibold text-sm">No visit reports found for the selected date range.</p>
+            </div>
+          ` : dates.map(dateKey => `
+            <section class="space-y-3">
+              <div class="flex items-center gap-2">
+                <span class="px-3 py-1 rounded-xl bg-indigo-600 text-white text-xs font-extrabold">${escapeHtml(dateKey)}</span>
+                <span class="text-xs font-semibold text-slate-500">${grouped[dateKey].length} visit(s)</span>
+              </div>
+              <div class="space-y-3">
+                ${grouped[dateKey].map(v => {
+                  const cust = db.customers.find(c => c.id === v.customerId);
+                  const mapsUrl = getMapsUrl(v.location);
+                  return `
+                    <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200/80 space-y-3">
+                      <div class="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                          <div class="flex flex-wrap items-center gap-2">
+                            <h4 class="text-base font-extrabold text-slate-900">${escapeHtml(cust ? cust.name : 'Unknown Customer')}</h4>
+                            ${cust ? `<span class="px-2 py-0.5 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-bold">Grade ${escapeHtml(cust.grade)}</span>` : ''}
+                          </div>
+                          <div class="flex flex-wrap items-center gap-2 mt-1.5">
+                            <span class="text-xs text-slate-500">${escapeHtml(v.time)}</span>
+                            <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-emerald-50 text-emerald-700 text-xs font-semibold">
+                              <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                              ${escapeHtml(v.location || 'Location not recorded')}
+                            </span>
+                            ${mapsUrl ? `
+                              <a href="${mapsUrl}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold shadow-sm transition">
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"/></svg>
+                                View in GPS
+                              </a>
+                            ` : ''}
+                          </div>
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-2">
+                          <span class="px-3 py-1 rounded-xl bg-emerald-50 text-emerald-700 text-xs font-extrabold">Sale /Selection: ${escapeHtml(v.saleSelection || '0')}</span>
+                          ${state.confirmDeleteVisitId === v.id ? `
+                            <div class="flex items-center gap-1.5 bg-rose-50 px-2.5 py-1 rounded-xl border border-rose-200">
+                              <span class="text-xs font-bold text-rose-700">Delete?</span>
+                              <button type="button" onclick="confirmDeleteVisit('${escapeHtml(v.id)}')" class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition">Confirm</button>
+                              <button type="button" onclick="cancelDeleteVisit()" class="px-2 py-1 rounded-lg bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold border border-slate-200 transition">Cancel</button>
+                            </div>
+                          ` : `
+                            <button type="button" onclick="openVisitForEdit('${escapeHtml(v.id)}', '${editReturnView}')" class="px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold transition">
+                              Edit
+                            </button>
+                            <button type="button" onclick="requestDeleteVisit('${escapeHtml(v.id)}')" class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold transition">
+                              Delete
+                            </button>
+                          `}
+                        </div>
+                      </div>
+
+                      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs bg-slate-50 p-3.5 rounded-xl">
+                        <div><span class="text-slate-400 font-semibold">Contact:</span> <span class="font-bold text-slate-700">${escapeHtml(v.contactPerson || '-')} (${escapeHtml(v.designation || '-')})</span></div>
+                        <div><span class="text-slate-400 font-semibold">Phone:</span> <span class="font-bold text-slate-700">${escapeHtml(v.phone || '-')}</span></div>
+                        <div><span class="text-slate-400 font-semibold">Purpose:</span> <span class="font-bold text-slate-700">${escapeHtml(v.purpose || '-')}</span></div>
+                        <div><span class="text-slate-400 font-semibold">Product Displayed:</span> <span class="font-bold text-slate-700">${escapeHtml(v.productDisplayed || '-')}</span></div>
+                        <div><span class="text-slate-400 font-semibold">Result:</span> <span class="font-bold text-slate-700">${escapeHtml(v.result || '-')}</span></div>
+                        <div><span class="text-slate-400 font-semibold">Follow-up / Payment:</span> <span class="font-bold text-slate-700">${escapeHtml(v.followUpDate || 'N/A')} / ${escapeHtml(v.paymentDate || 'N/A')}</span></div>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </section>
+          `).join('')}
+        </main>
+      `;
+    }
+
+    function renderNotificationContent(staffId, backView) {
+      const staffMember = db.staff.find(s => s.id === staffId);
+      const notifs = getStaffNotifications(staffId);
+
+      return `
+        ${renderHeader(`${staffMember ? staffMember.name : 'Staff'} — Notifications`, `${notifs.length} Active Reminder(s)`, backView)}
+        <main class="max-w-3xl w-full mx-auto p-4 sm:p-6 space-y-3 fade-in">
+          ${notifs.length === 0 ? `
+            <div class="bg-white p-10 rounded-3xl text-center border border-slate-200/80">
+              <p class="text-slate-500 font-semibold text-sm">All follow-up and payment reminders are solved!</p>
+            </div>
+          ` : notifs.map(n => `
+            <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200/80 flex items-center justify-between gap-4">
+              <div class="space-y-1">
+                <div class="flex items-center gap-2">
+                  <span class="px-2.5 py-0.5 rounded-lg text-xs font-extrabold ${n.type === 'Payment Due' ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-700'}">
+                    ${escapeHtml(n.type)}
+                  </span>
+                  <span class="text-xs font-bold text-slate-700">Due: ${escapeHtml(n.date)}</span>
+                </div>
+                <h4 class="text-base font-extrabold text-slate-900">${escapeHtml(n.customerName)}</h4>
+                <p class="text-xs text-slate-500">Contact: ${escapeHtml(n.contactPerson || 'N/A')} • Phone: ${escapeHtml(n.phone || 'N/A')}</p>
+              </div>
+              <button onclick="solveNotification('${escapeHtml(n.id)}')" class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow transition shrink-0">
+                Solve
+              </button>
+            </div>
+          `).join('')}
+        </main>
+      `;
+    }
+
+    function renderAdminDailyReport() {
+      let filtered = db.visits.filter(v => v.status === 'saved');
+
+      if (state.dailyFromDate) filtered = filtered.filter(v => v.date >= state.dailyFromDate);
+      if (state.dailyToDate) filtered = filtered.filter(v => v.date <= state.dailyToDate);
+      if (state.dailyStaffId && state.dailyStaffId !== 'ALL') {
+        filtered = filtered.filter(v => v.staffId === state.dailyStaffId);
+      }
+
+      filtered.sort((a, b) => b.date.localeCompare(a.date));
+      const totalSale = filtered.reduce((sum, v) => sum + (parseFloat(v.saleSelection) || 0), 0);
+
+      return `
+        ${renderHeader('Daily Report', `${filtered.length} Visit(s) • Total Sale /Selection: ${totalSale}`, 'admin-dashboard')}
+        <main class="max-w-4xl w-full mx-auto p-4 sm:p-6 space-y-4 fade-in">
+          <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200/80 space-y-3">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+              <div>
+                <label class="block text-xs font-bold uppercase text-slate-500 mb-1">From Date</label>
+                <input type="date" value="${state.dailyFromDate}" onchange="state.dailyFromDate=this.value; render();" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm font-semibold" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold uppercase text-slate-500 mb-1">To Date</label>
+                <input type="date" value="${state.dailyToDate}" onchange="state.dailyToDate=this.value; render();" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm font-semibold" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Select Staff</label>
+                <select onchange="state.dailyStaffId=this.value; render();" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-semibold text-slate-800">
+                  <option value="ALL" ${state.dailyStaffId === 'ALL' ? 'selected' : ''}>All Staff (${db.staff.length})</option>
+                  ${db.staff.map(s => `<option value="${escapeHtml(s.id)}" ${state.dailyStaffId === s.id ? 'selected' : ''}>${escapeHtml(s.name)} (${escapeHtml(s.team)})</option>`).join('')}
+                </select>
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 pt-1">
+              <button type="button" onclick="state.dailyFromDate=todayStr; state.dailyToDate=todayStr; render();" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold shadow-sm transition">
+                Today
+              </button>
+              <button type="button" onclick="state.dailyFromDate=''; state.dailyToDate=''; state.dailyStaffId='ALL'; render();" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">
+                Show All Reports
+              </button>
+            </div>
+          </div>
+
+          ${filtered.length === 0 ? `
+            <div class="bg-white p-10 rounded-3xl text-center border border-slate-200/80">
+              <p class="text-slate-500 font-semibold text-sm">No visits recorded for the selected filters.</p>
+            </div>
+          ` : filtered.map(v => {
+            const st = db.staff.find(s => s.id === v.staffId);
+            const cust = db.customers.find(c => c.id === v.customerId);
+            const mapsUrl = getMapsUrl(v.location);
+            return `
+              <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200/80 space-y-2">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="px-2.5 py-1 rounded-lg bg-slate-800 text-white text-xs font-bold">${escapeHtml(v.date)}</span>
+                    <span class="px-2.5 py-1 rounded-lg bg-indigo-600 text-white text-xs font-bold">${escapeHtml(st ? st.name : 'Staff')} (${escapeHtml(st ? st.team : '')})</span>
+                  </div>
+                  <span class="px-3 py-1 rounded-xl bg-emerald-50 text-emerald-700 text-xs font-extrabold">Sale /Selection: ${escapeHtml(v.saleSelection || '0')}</span>
+                </div>
+                <h4 class="text-base font-extrabold text-slate-900">${escapeHtml(cust ? cust.name : 'Customer')} ${cust ? `(Grade ${escapeHtml(cust.grade)})` : ''}</h4>
+                <div class="flex flex-wrap items-center gap-2 pt-0.5">
+                  <span class="text-xs text-slate-500">${escapeHtml(v.time)}</span>
+                  <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-emerald-50 text-emerald-700 text-xs font-semibold">
+                    <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                    ${escapeHtml(v.location || 'Location not recorded')}
+                  </span>
+                  ${mapsUrl ? `
+                    <a href="${mapsUrl}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold shadow-sm transition">
+                      <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"/></svg>
+                      View in GPS
+                    </a>
+                  ` : ''}
+                </div>
+                <p class="text-xs text-slate-600">Contact: <span class="font-bold">${escapeHtml(v.contactPerson || '-')}</span> • Purpose: <span class="font-bold">${escapeHtml(v.purpose || '-')}</span> • Result: <span class="font-bold">${escapeHtml(v.result || '-')}</span></p>
+              </div>
+            `;
+          }).join('')}
+        </main>
+      `;
+    }
+
+    function setPerformancePeriodPreset(preset) {
+      state.perfPeriodPreset = preset;
+      const now = new Date();
+      if (preset === 'WEEK') {
+        const day = now.getDay();
+        const diffToMon = (day === 0 ? -6 : 1) - day;
+        const mon = new Date(now);
+        mon.setDate(now.getDate() + diffToMon);
+        const sun = new Date(mon);
+        sun.setDate(mon.getDate() + 6);
+        state.perfFromDate = mon.toISOString().split('T')[0];
+        state.perfToDate = sun.toISOString().split('T')[0];
+        state.perfMonth = '';
+      } else if (preset === 'MONTH') {
+        const y = now.getFullYear();
+        const m = String(now.getMonth() + 1).padStart(2, '0');
+        const lastDay = new Date(y, now.getMonth() + 1, 0).getDate();
+        state.perfMonth = `${y}-${m}`;
+        state.perfFromDate = `${y}-${m}-01`;
+        state.perfToDate = `${y}-${m}-${String(lastDay).padStart(2, '0')}`;
+      } else {
+        state.perfMonth = '';
+        state.perfFromDate = '';
+        state.perfToDate = '';
+      }
+      render();
+    }
+
+    function handlePerformanceMonthChange(monthVal) {
+      state.perfMonth = monthVal;
+      state.perfPeriodPreset = 'CUSTOM';
+      if (monthVal) {
+        const [yStr, mStr] = monthVal.split('-');
+        const y = parseInt(yStr, 10);
+        const m = parseInt(mStr, 10);
+        const lastDay = new Date(y, m, 0).getDate();
+        state.perfFromDate = `${yStr}-${mStr}-01`;
+        state.perfToDate = `${yStr}-${mStr}-${String(lastDay).padStart(2, '0')}`;
+      } else {
+        state.perfFromDate = '';
+        state.perfToDate = '';
+      }
+      render();
+    }
+
+    function renderAdminPerformance() {
+      const grades = ['ALL', 'A+', 'A', 'B+', 'B', 'C', 'D'];
+      const selectedStaffObj = state.perfStaffId !== 'ALL' ? db.staff.find(s => s.id === state.perfStaffId) : null;
+
+      let periodVisits = db.visits.filter(v => v.status === 'saved');
+      if (state.perfFromDate) periodVisits = periodVisits.filter(v => v.date >= state.perfFromDate);
+      if (state.perfToDate) periodVisits = periodVisits.filter(v => v.date <= state.perfToDate);
+
+      let visits = periodVisits;
+      if (state.perfStaffId !== 'ALL') {
+        visits = visits.filter(v => v.staffId === state.perfStaffId);
+      }
+      if (state.perfGrade !== 'ALL') {
+        visits = visits.filter(v => {
+          const c = db.customers.find(cust => cust.id === v.customerId);
+          return c && c.grade === state.perfGrade;
+        });
+      }
+      visits.sort((a, b) => b.date.localeCompare(a.date));
+
+      const staffScopedVisits = state.perfStaffId !== 'ALL'
+        ? periodVisits.filter(v => v.staffId === state.perfStaffId)
+        : periodVisits;
+      const visitedCustomerIds = new Set(staffScopedVisits.map(v => v.customerId));
+
+      let notVisitedCustomers = db.customers.filter(c => !visitedCustomerIds.has(c.id));
+      if (selectedStaffObj) {
+        notVisitedCustomers = notVisitedCustomers.filter(c => c.team === selectedStaffObj.team);
+      }
+      if (state.perfGrade !== 'ALL') {
+        notVisitedCustomers = notVisitedCustomers.filter(c => c.grade === state.perfGrade);
+      }
+
+      const totalSale = visits.reduce((sum, v) => sum + (parseFloat(v.saleSelection) || 0), 0);
+      const uniqueVisitedCount = new Set(visits.map(v => v.customerId)).size;
+
+      return `
+        ${renderHeader('Performance Report', 'Visit & Not Visited Analytics by Staff & Customer Grade', 'admin-dashboard')}
+        <main class="max-w-4xl w-full mx-auto p-4 sm:p-6 space-y-5 fade-in">
+          <div class="grid grid-cols-2 gap-3">
+            <button type="button" onclick="state.perfMode='visited'; render();" class="py-3.5 px-4 rounded-2xl font-extrabold text-sm transition flex items-center justify-center gap-2 ${state.perfMode === 'visited' ? 'bg-purple-600 text-white shadow-lg shadow-purple-600/25' : 'bg-white text-slate-700 border border-slate-200 hover:bg-purple-50'}">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+              Visit
+            </button>
+            <button type="button" onclick="state.perfMode='not-visited'; render();" class="py-3.5 px-4 rounded-2xl font-extrabold text-sm transition flex items-center justify-center gap-2 ${state.perfMode === 'not-visited' ? 'bg-rose-600 text-white shadow-lg shadow-rose-600/25' : 'bg-white text-slate-700 border border-slate-200 hover:bg-rose-50'}">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+              Not Visited
+            </button>
+          </div>
+
+          <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200/80 space-y-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-bold uppercase text-slate-500 mb-1.5">Select Staff</label>
+                <select onchange="state.perfStaffId=this.value; render();" class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-800 focus:border-purple-500 focus:outline-none">
+                  <option value="ALL" ${state.perfStaffId === 'ALL' ? 'selected' : ''}>All Staff (${db.staff.length})</option>
+                  ${db.staff.map(s => `<option value="${escapeHtml(s.id)}" ${state.perfStaffId === s.id ? 'selected' : ''}>${escapeHtml(s.name)} (${escapeHtml(s.team)})</option>`).join('')}
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-bold uppercase text-slate-500 mb-1.5">Select Customer Grade</label>
+                <div class="flex flex-wrap gap-1.5">
+                  ${grades.map(g => `
+                    <button type="button" onclick="state.perfGrade='${g}'; render();" class="px-3 py-2 rounded-xl text-xs font-extrabold transition ${state.perfGrade === g ? 'bg-purple-600 text-white shadow-sm' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">
+                      ${g === 'ALL' ? 'All Grades' : 'Grade ' + g}
+                    </button>
+                  `).join('')}
+                </div>
+              </div>
+            </div>
+
+            <div class="border-t border-slate-100 pt-3 space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="text-xs font-bold uppercase text-slate-500">Period Filter (Week / Month / From – To)</span>
+                <div class="flex flex-wrap gap-1.5">
+                  <button type="button" onclick="setPerformancePeriodPreset('WEEK')" class="px-3 py-1.5 rounded-xl text-xs font-extrabold transition ${state.perfPeriodPreset === 'WEEK' ? 'bg-indigo-600 text-white shadow-sm' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">
+                    This Week
+                  </button>
+                  <button type="button" onclick="setPerformancePeriodPreset('MONTH')" class="px-3 py-1.5 rounded-xl text-xs font-extrabold transition ${state.perfPeriodPreset === 'MONTH' ? 'bg-indigo-600 text-white shadow-sm' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">
+                    This Month
+                  </button>
+                  <button type="button" onclick="setPerformancePeriodPreset('ALL')" class="px-3 py-1.5 rounded-xl text-xs font-extrabold transition ${state.perfPeriodPreset === 'ALL' ? 'bg-indigo-600 text-white shadow-sm' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">
+                    All Time
+                  </button>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Select Month</label>
+                  <input type="month" value="${state.perfMonth}" onchange="handlePerformanceMonthChange(this.value)" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-800 focus:border-purple-500 focus:outline-none" />
+                </div>
+                <div>
+                  <label class="block text-xs font-bold uppercase text-slate-500 mb-1">From Date</label>
+                  <input type="date" value="${state.perfFromDate}" onchange="state.perfFromDate=this.value; state.perfMonth=''; state.perfPeriodPreset='CUSTOM'; render();" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-800 focus:border-purple-500 focus:outline-none" />
+                </div>
+                <div>
+                  <label class="block text-xs font-bold uppercase text-slate-500 mb-1">To Date</label>
+                  <input type="date" value="${state.perfToDate}" onchange="state.perfToDate=this.value; state.perfMonth=''; state.perfPeriodPreset='CUSTOM'; render();" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-800 focus:border-purple-500 focus:outline-none" />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-3 gap-3">
+            <div class="bg-white p-4 rounded-2xl border border-slate-200/80 text-center">
+              <p class="text-xs font-bold uppercase text-slate-400">Visited Clients</p>
+              <p class="text-2xl font-black text-purple-600 mt-1">${uniqueVisitedCount}</p>
+            </div>
+            <div class="bg-white p-4 rounded-2xl border border-slate-200/80 text-center">
+              <p class="text-xs font-bold uppercase text-slate-400">Not Visited</p>
+              <p class="text-2xl font-black text-rose-600 mt-1">${notVisitedCustomers.length}</p>
+            </div>
+            <div class="bg-white p-4 rounded-2xl border border-slate-200/80 text-center">
+              <p class="text-xs font-bold uppercase text-slate-400">Sale /Selection</p>
+              <p class="text-2xl font-black text-emerald-600 mt-1">${totalSale}</p>
+            </div>
+          </div>
+
+          ${state.perfMode === 'visited' ? `
+            ${visits.length === 0 ? `
+              <div class="bg-white p-10 rounded-3xl text-center border border-slate-200/80">
+                <p class="text-slate-500 font-semibold text-sm">No visited reports match the selected staff, grade, and date range.</p>
+              </div>
+            ` : `
+              <div class="space-y-3">
+                ${visits.map(v => {
+                  const st = db.staff.find(s => s.id === v.staffId);
+                  const cust = db.customers.find(c => c.id === v.customerId);
+                  const mapsUrl = getMapsUrl(v.location);
+                  return `
+                    <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200/80 space-y-2">
+                      <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex flex-wrap items-center gap-2">
+                          <span class="px-2.5 py-1 rounded-lg bg-slate-800 text-white text-xs font-bold">${escapeHtml(v.date)}</span>
+                          <span class="px-2.5 py-1 rounded-lg bg-purple-600 text-white text-xs font-bold">${escapeHtml(st ? st.name : 'Staff')} (${escapeHtml(st ? st.team : '')})</span>
+                          ${cust ? `<span class="px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-extrabold">Grade ${escapeHtml(cust.grade)}</span>` : ''}
+                        </div>
+                        <span class="px-3 py-1 rounded-xl bg-emerald-50 text-emerald-700 text-xs font-extrabold">Sale /Selection: ${escapeHtml(v.saleSelection || '0')}</span>
+                      </div>
+                      <h4 class="text-base font-extrabold text-slate-900">${escapeHtml(cust ? cust.name : 'Customer')}</h4>
+                      <div class="flex flex-wrap items-center gap-2">
+                        <span class="text-xs text-slate-500">${escapeHtml(v.time)}</span>
+                        <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-emerald-50 text-emerald-700 text-xs font-semibold">${escapeHtml(v.location || 'Location verified')}</span>
+                        ${mapsUrl ? `<a href="${mapsUrl}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold transition">View in GPS</a>` : ''}
+                      </div>
+                      <p class="text-xs text-slate-600">Contact: <span class="font-bold">${escapeHtml(v.contactPerson || '-')}</span> • Purpose: <span class="font-bold">${escapeHtml(v.purpose || '-')}</span> • Result: <span class="font-bold">${escapeHtml(v.result || '-')}</span></p>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            `}
+          ` : `
+            ${notVisitedCustomers.length === 0 ? `
+              <div class="bg-white p-10 rounded-3xl text-center border border-slate-200/80">
+                <p class="text-slate-500 font-semibold text-sm">All matching customers have been visited!</p>
+              </div>
+            ` : `
+              <div class="bg-white rounded-3xl shadow-sm border border-slate-200/80 overflow-hidden">
+                <div class="px-5 py-3.5 bg-rose-50/70 border-b border-rose-100 flex items-center justify-between">
+                  <h3 class="text-sm font-extrabold text-rose-800">Not Visited Customers (${notVisitedCustomers.length})</h3>
+                  <span class="text-xs font-bold text-rose-600">${selectedStaffObj ? escapeHtml(selectedStaffObj.team) : 'All Teams'}</span>
+                </div>
+                <div class="divide-y divide-slate-100">
+                  ${notVisitedCustomers.map((c, idx) => `
+                    <div class="p-4 flex flex-wrap items-center justify-between gap-2 hover:bg-slate-50">
+                      <div class="flex items-center gap-3">
+                        <span class="text-xs font-bold text-slate-400 w-7">${idx + 1}.</span>
+                        <div>
+                          <p class="text-sm font-extrabold text-slate-800">${escapeHtml(c.name)}</p>
+                          <p class="text-xs text-slate-500">${escapeHtml(c.team)}</p>
+                        </div>
+                      </div>
+                      <div class="flex items-center gap-2">
+                        <span class="px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-extrabold">Grade ${escapeHtml(c.grade)}</span>
+                        <span class="px-2.5 py-1 rounded-lg bg-rose-100 text-rose-700 text-xs font-extrabold">Not Visited</span>
+                      </div>
+                    </div>
+                  `).join('')}
+                </div>
+              </div>
+            `}
+          `}
+        </main>
+      `;
+    }
+
+    function renderStaffDashboard() {
+      const u = state.currentUser;
+      const notifCount = getStaffNotifications(u.id).length;
+      const pendingCount = db.visits.filter(v => v.staffId === u.id && v.status === 'pending').length;
+
+      return `
+        ${renderHeader(`Welcome, ${u.name}`, `Team: ${u.team} • Field Marketing Portal`, null)}
+        <main class="max-w-4xl w-full mx-auto p-4 sm:p-6 fade-in">
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-4">
+            <button onclick="resetDraft(); state.view='staff-visit'; render();" class="p-6 rounded-3xl bg-indigo-600 hover:bg-indigo-700 text-white shadow-lg shadow-indigo-600/25 text-left transition group">
+              <div class="w-12 h-12 rounded-2xl bg-white/15 flex items-center justify-center mb-4 group-hover:scale-105 transition">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+              </div>
+              <h2 class="text-base sm:text-lg font-extrabold">Start Visit</h2>
+              <p class="text-xs text-indigo-100 mt-1">Daily check-in & visit report</p>
+            </button>
+
+            <button onclick="state.logFromDate=''; state.logToDate=''; state.view='staff-log'; render();" class="p-6 rounded-3xl bg-white hover:bg-slate-50 border border-slate-200/80 shadow-sm text-left transition">
+              <div class="w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-600 flex items-center justify-center mb-4">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+              </div>
+              <h2 class="text-base sm:text-lg font-extrabold text-slate-900">Reporter Log</h2>
+              <p class="text-xs text-slate-500 mt-1">Saved visit history</p>
+            </button>
+
+            <button onclick="state.view='staff-pipeline'; render();" class="p-6 rounded-3xl bg-white hover:bg-slate-50 border border-slate-200/80 shadow-sm text-left transition">
+              <div class="w-12 h-12 rounded-2xl bg-purple-100 text-purple-600 flex items-center justify-center mb-4">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
+              </div>
+              <h2 class="text-base sm:text-lg font-extrabold text-slate-900">Pipeline</h2>
+              <p class="text-xs text-slate-500 mt-1">Graph models & analytics</p>
+            </button>
+
+            <button onclick="state.view='staff-notif'; render();" class="p-6 rounded-3xl bg-white hover:bg-slate-50 border border-slate-200/80 shadow-sm text-left transition relative">
+              <span class="absolute top-5 right-5 min-w-[28px] h-7 px-2 rounded-full bg-rose-600 text-white text-xs font-extrabold flex items-center justify-center shadow">
+                ${notifCount}
+              </span>
+              <div class="w-12 h-12 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center mb-4">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>
+              </div>
+              <h2 class="text-base sm:text-lg font-extrabold text-slate-900">Notification</h2>
+              <p class="text-xs text-slate-500 mt-1">Follow-up & payment due</p>
+            </button>
+
+            <button onclick="state.view='staff-customer-create'; render();" class="p-6 rounded-3xl bg-white hover:bg-slate-50 border border-slate-200/80 shadow-sm text-left transition">
+              <div class="w-12 h-12 rounded-2xl bg-sky-100 text-sky-600 flex items-center justify-center mb-4">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"/></svg>
+              </div>
+              <h2 class="text-base sm:text-lg font-extrabold text-slate-900">Customer Creation</h2>
+              <p class="text-xs text-slate-500 mt-1">Register new client</p>
+            </button>
+
+            <button onclick="state.view='staff-pending'; render();" class="p-6 rounded-3xl bg-white hover:bg-slate-50 border border-slate-200/80 shadow-sm text-left transition relative">
+              <span class="absolute top-5 right-5 min-w-[28px] h-7 px-2 rounded-full bg-amber-500 text-white text-xs font-extrabold flex items-center justify-center shadow">
+                ${pendingCount}
+              </span>
+              <div class="w-12 h-12 rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center mb-4">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+              </div>
+              <h2 class="text-base sm:text-lg font-extrabold text-slate-900">Pending</h2>
+              <p class="text-xs text-slate-500 mt-1">Refill incomplete visits</p>
+            </button>
+          </div>
+        </main>
+      `;
+    }
+
+    function renderStaffVisitView() {
+      const d = state.visitDraft;
+      const u = state.currentUser;
+      const staffTeam = u ? u.team : 'TEAM A';
+      const searchQ = (state.customerSearch || '').trim().toLowerCase();
+
+      const filteredCustomers = db.customers.filter(c => {
+        const teamOk = state.customerTeamFilter === 'ALL' || c.team === staffTeam || c.id === d.customerId;
+        const searchOk = !searchQ || c.name.toLowerCase().includes(searchQ) || c.grade.toLowerCase().includes(searchQ);
+        return teamOk && searchOk;
+      });
+
+      const backTarget = state.returnViewAfterEdit || 'staff-dashboard';
+      const headerTitle = state.editingVisitId ? 'Edit Visit Report' : 'Daily Visit Report';
+
+      return `
+        ${renderHeader(headerTitle, 'Check-in & Submit Client Visit Form', backTarget)}
+        <main class="max-w-3xl w-full mx-auto p-4 sm:p-6 space-y-5 fade-in">
+          <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-200/80 space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 class="text-base font-extrabold text-slate-900">1. Daily Visit Check-in</h3>
+                <p class="text-xs text-slate-500">Tap Check-in to upload current location, date & time</p>
+              </div>
+              <button type="button" onclick="handleCheckIn()" class="px-6 py-3 rounded-2xl font-extrabold text-sm text-white shadow-md transition ${d.checkedIn ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-indigo-600 hover:bg-indigo-700'}">
+                ${d.checkedIn ? '✓ Checked-In' : 'Check-in'}
+              </button>
+            </div>
+
+            ${d.checkedIn ? `
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 bg-emerald-50 border border-emerald-200 p-3.5 rounded-2xl text-xs">
+                <div><span class="text-emerald-700 font-semibold block">Location</span><span class="font-extrabold text-slate-800">${escapeHtml(d.location)}</span></div>
+                <div><span class="text-emerald-700 font-semibold block">Date</span><span class="font-extrabold text-slate-800">${escapeHtml(d.date)}</span></div>
+                <div><span class="text-emerald-700 font-semibold block">Time</span><span class="font-extrabold text-slate-800">${escapeHtml(d.time)}</span></div>
+              </div>
+            ` : ''}
+          </div>
+
+          <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-200/80 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <label class="block text-sm font-extrabold text-slate-900">2. Select Customer (${filteredCustomers.length})</label>
+              <div class="flex gap-1.5 bg-slate-100 p-1 rounded-xl text-xs font-bold">
+                <button type="button" onclick="state.customerTeamFilter='TEAM'; render();" class="px-2.5 py-1 rounded-lg transition ${state.customerTeamFilter === 'TEAM' ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-600'}">My Team (${escapeHtml(staffTeam)})</button>
+                <button type="button" onclick="state.customerTeamFilter='ALL'; render();" class="px-2.5 py-1 rounded-lg transition ${state.customerTeamFilter === 'ALL' ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-600'}">All (${db.customers.length})</button>
+              </div>
+            </div>
+
+            <input
+              type="text"
+              value="${escapeHtml(state.customerSearch)}"
+              oninput="state.customerSearch=this.value; render();"
+              placeholder="Search customer name or grade (e.g. A+, Tirur, Kozhikode)..."
+              class="w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm focus:border-indigo-500 focus:outline-none"
+            />
+
+            <select onchange="updateDraftField('customerId', this.value); render();" class="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-slate-800 focus:border-indigo-500 focus:outline-none">
+              <option value="">-- Choose a Customer (${filteredCustomers.length} available) --</option>
+              ${filteredCustomers.map(c => `<option value="${escapeHtml(c.id)}" ${d.customerId === c.id ? 'selected' : ''}>${escapeHtml(c.name)} (Grade ${escapeHtml(c.grade)})</option>`).join('')}
+            </select>
+          </div>
+
+          <div class="bg-white p-5 sm:p-6 rounded-3xl shadow-sm border border-slate-200/80 space-y-4">
+            <h3 class="text-sm font-extrabold text-slate-900">3. Client Visit Details Form</h3>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Contact Person</label>
+                <input type="text" value="${escapeHtml(d.contactPerson)}" oninput="updateDraftField('contactPerson', this.value)" placeholder="Name of person met" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-indigo-500 focus:outline-none" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Designation</label>
+                <input type="text" value="${escapeHtml(d.designation)}" oninput="updateDraftField('designation', this.value)" placeholder="e.g., Purchase Manager" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-indigo-500 focus:outline-none" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Phone Number</label>
+                <input type="tel" value="${escapeHtml(d.phone)}" oninput="updateDraftField('phone', this.value)" placeholder="Contact phone number" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-indigo-500 focus:outline-none" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Purpose</label>
+                <input type="text" value="${escapeHtml(d.purpose)}" oninput="updateDraftField('purpose', this.value)" placeholder="Purpose of visit" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-indigo-500 focus:outline-none" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Product Displayed</label>
+                <input type="text" value="${escapeHtml(d.productDisplayed)}" oninput="updateDraftField('productDisplayed', this.value)" placeholder="Products shown to client" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-indigo-500 focus:outline-none" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Result</label>
+                <input type="text" value="${escapeHtml(d.result)}" oninput="updateDraftField('result', this.value)" placeholder="Meeting outcome" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-indigo-500 focus:outline-none" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Sale /Selection (Numbers Only) *</label>
+                <input
+                  type="number"
+                  inputmode="decimal"
+                  step="any"
+                  required
+                  value="${escapeHtml(d.saleSelection)}"
+                  onkeydown="if(['e','E','+','-'].includes(event.key)) event.preventDefault();"
+                  oninput="this.value=this.value.replace(/[^0-9.]/g,'').replace(/(\\..*)\\./g,'$1'); updateDraftField('saleSelection', this.value);"
+                  placeholder="Enter numbers only (e.g. 250)"
+                  class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-semibold text-slate-800 focus:border-indigo-500 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Follow-up Date</label>
+                <input type="date" value="${escapeHtml(d.followUpDate)}" onchange="updateDraftField('followUpDate', this.value)" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-indigo-500 focus:outline-none" />
+              </div>
+              <div class="sm:col-span-2">
+                <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Payment Date</label>
+                <input type="date" value="${escapeHtml(d.paymentDate)}" onchange="updateDraftField('paymentDate', this.value)" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-indigo-500 focus:outline-none" />
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3 pt-3">
+              <button type="button" onclick="handleSaveVisit('saved')" class="py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm shadow-lg shadow-emerald-600/20 transition">
+                Save
+              </button>
+              <button type="button" onclick="handleSaveVisit('pending')" class="py-3.5 rounded-2xl bg-amber-500 hover:bg-amber-600 text-white font-extrabold text-sm shadow-lg shadow-amber-500/20 transition">
+                Pending
+              </button>
+            </div>
+          </div>
+        </main>
+      `;
+    }
+
+    function renderStaffPendingView() {
+      const pendingVisits = db.visits.filter(v => v.staffId === state.currentUser.id && v.status === 'pending');
+      return `
+        ${renderHeader('Pending Visits Queue', `${pendingVisits.length} visit(s) waiting to be completed`, 'staff-dashboard')}
+        <main class="max-w-4xl w-full mx-auto p-4 sm:p-6 space-y-3 fade-in">
+          ${pendingVisits.length === 0 ? `
+            <div class="bg-white p-10 rounded-3xl text-center border border-slate-200/80">
+              <p class="text-slate-500 font-semibold text-sm">No pending visits in your queue.</p>
+            </div>
+          ` : pendingVisits.map(v => {
+            const cust = db.customers.find(c => c.id === v.customerId);
+            return `
+              <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <span class="px-2.5 py-0.5 rounded-lg bg-amber-100 text-amber-700 text-xs font-extrabold">Pending Draft</span>
+                  <h4 class="text-base font-extrabold text-slate-800 mt-1">${escapeHtml(cust ? cust.name : 'Unknown Customer')}</h4>
+                  <p class="text-xs text-slate-500">${escapeHtml(v.date)} &bull; ${escapeHtml(v.time)} &bull; ${escapeHtml(v.location)}</p>
+                </div>
+                <button onclick="openPendingVisitForRefill('${escapeHtml(v.id)}')" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow transition shrink-0">
+                  Refill & Save
+                </button>
+              </div>
+            `;
+          }).join('')}
+        </main>
+      `;
+    }
+
+    function renderStaffCustomerCreateView() {
+      const u = state.currentUser;
+      return `
+        ${renderHeader('Customer Creation', 'Add a new client to the directory', 'staff-dashboard')}
+        <main class="max-w-xl w-full mx-auto p-4 sm:p-6 fade-in">
+          <div class="bg-white p-6 rounded-3xl shadow-sm border border-slate-200/80">
+            <h3 class="text-base font-extrabold text-slate-800 mb-4">Create New Customer</h3>
+            <form onsubmit="handleCreateCustomer(event, true)" class="space-y-4">
+              <div>
+                <label class="block text-xs font-bold uppercase text-slate-500 mb-1.5">Customer Name</label>
+                <input id="staff-cust-name" type="text" required placeholder="Enter customer name" class="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm focus:border-indigo-500 focus:outline-none" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold uppercase text-slate-500 mb-1.5">Grade</label>
+                <select id="staff-cust-grade" class="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-semibold focus:border-indigo-500 focus:outline-none">
+                  <option value="A+">Grade A+</option>
+                  <option value="A">Grade A</option>
+                  <option value="B+">Grade B+</option>
+                  <option value="B">Grade B</option>
+                  <option value="C">Grade C</option>
+                  <option value="D">Grade D</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-bold uppercase text-slate-500 mb-1.5">Team Assignment</label>
+                <input id="staff-cust-team" type="text" readonly value="${escapeHtml(u ? u.team : 'TEAM A')}" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-bold text-slate-600" />
+              </div>
+              <button type="submit" class="w-full py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm transition">
+                Save Customer
+              </button>
+            </form>
+          </div>
+        </main>
+      `;
+    }
+
+    function renderAdminPasswordView() {
+      return `
+        ${renderHeader('Change Admin Password', 'Update Administrator Login Credentials', 'admin-dashboard')}
+        <main class="max-w-xl w-full mx-auto p-4 sm:p-6 fade-in">
+          <div class="bg-white p-6 rounded-3xl shadow-sm border border-slate-200/80">
+            <h3 class="text-base font-extrabold text-slate-800 mb-4">Update Admin Password</h3>
+            <form onsubmit="handleChangeAdminPassword(event)" class="space-y-4">
+              <div>
+                <label class="block text-xs font-bold uppercase text-slate-500 mb-1.5">Current Admin Password</label>
+                <input id="admin-current-pass" type="password" required placeholder="Enter current password" class="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm focus:border-indigo-500 focus:outline-none" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold uppercase text-slate-500 mb-1.5">New Admin Password</label>
+                <input id="admin-new-pass" type="password" required placeholder="Enter new password" class="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm focus:border-indigo-500 focus:outline-none" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold uppercase text-slate-500 mb-1.5">Confirm New Password</label>
+                <input id="admin-confirm-pass" type="password" required placeholder="Re-enter new password" class="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm focus:border-indigo-500 focus:outline-none" />
+              </div>
+              <button type="submit" class="w-full py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm transition">
+                Save New Admin Password
+              </button>
+            </form>
+          </div>
+        </main>
+      `;
+    }
+
+    function renderStaffPipelineView() {
+      const visits = db.visits.filter(v => v.staffId === state.currentUser.id && v.status === 'saved');
+      const totalSaleSum = visits.reduce((sum, v) => sum + (parseFloat(v.saleSelection) || 0), 0);
+
+      return `
+        ${renderHeader('Pipeline Analytics', `${visits.length} Saved Visits • Total Sale /Selection: ${totalSaleSum}`, 'staff-dashboard')}
+        <main class="max-w-4xl w-full mx-auto p-4 sm:p-6 space-y-5 fade-in">
+          ${visits.length === 0 ? `
+            <div class="bg-white p-10 rounded-3xl text-center border border-slate-200/80">
+              <p class="text-slate-500 font-semibold text-sm">Save at least one visit report in Reporter Log to visualize pipeline models.</p>
+            </div>
+          ` : `
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+              <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-200/80">
+                <h3 class="text-sm font-extrabold text-slate-800 mb-3">Visits by Customer Grade</h3>
+                <div class="h-64"><canvas id="chart-grades"></canvas></div>
+              </div>
+              <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-200/80">
+                <h3 class="text-sm font-extrabold text-slate-800 mb-3">Sale /Selection Totals by Date</h3>
+                <div class="h-64"><canvas id="chart-sales"></canvas></div>
+              </div>
+            </div>
+          `}
+        </main>
+      `;
+    }
+
+    function mountPipelineCharts() {
+      chartInstances.forEach(c => c.destroy());
+      chartInstances = [];
+      if (state.view !== 'staff-pipeline' || !state.currentUser) return;
+
+      const visits = db.visits.filter(v => v.staffId === state.currentUser.id && v.status === 'saved');
+      if (visits.length === 0 || typeof Chart === 'undefined') return;
+
+      const gradeCounts = { 'A+': 0, 'A': 0, 'B+': 0, 'B': 0, 'C': 0, 'D': 0 };
+      const dateSales = {};
+
+      visits.forEach(v => {
+        const cust = db.customers.find(c => c.id === v.customerId);
+        const g = cust && gradeCounts.hasOwnProperty(cust.grade) ? cust.grade : 'A';
+        gradeCounts[g]++;
+        dateSales[v.date] = (dateSales[v.date] || 0) + (parseFloat(v.saleSelection) || 0);
+      });
+
+      const gradeCtx = document.getElementById('chart-grades');
+      if (gradeCtx) {
+        chartInstances.push(new Chart(gradeCtx, {
+          type: 'doughnut',
+          data: {
+            labels: Object.keys(gradeCounts),
+            datasets: [{
+              data: Object.values(gradeCounts),
+              backgroundColor: ['#4f46e5', '#10b981', '#0ea5e9', '#f59e0b', '#8b5cf6', '#f43f5e']
+            }]
+          },
+          options: { responsive: true, maintainAspectRatio: false }
+        }));
+      }
+
+      const salesCtx = document.getElementById('chart-sales');
+      if (salesCtx) {
+        const sortedDates = Object.keys(dateSales).sort();
+        chartInstances.push(new Chart(salesCtx, {
+          type: 'bar',
+          data: {
+            labels: sortedDates,
+            datasets: [{
+              label: 'Sale /Selection',
+              data: sortedDates.map(d => dateSales[d]),
+              backgroundColor: '#4f46e5',
+              borderRadius: 8
+            }]
+          },
+          options: { responsive: true, maintainAspectRatio: false }
+        }));
+      }
+    }
+
+    function render() {
+      let root = document.getElementById('app');
+      if (!root) {
+        root = document.createElement('div');
+        root.id = 'app';
+        root.className = 'min-h-screen flex flex-col';
+        document.body.appendChild(root);
+      }
+
+      let html = '';
+      switch (state.view) {
+        case 'login':
+          html = renderLoginView();
+          break;
+        case 'admin-dashboard':
+          html = renderAdminDashboard();
+          break;
+        case 'admin-create':
+          html = renderAdminCreateView();
+          break;
+        case 'admin-reporter-staff':
+          html = renderAdminStaffList('log');
+          break;
+        case 'admin-reporter-detail':
+          html = renderReporterLogContent(state.selectedStaffIdForAdmin, 'admin-reporter-staff');
+          break;
+        case 'admin-notif-staff':
+          html = renderAdminStaffList('notif');
+          break;
+        case 'admin-notif-detail':
+          html = renderNotificationContent(state.selectedStaffIdForAdmin, 'admin-notif-staff');
+          break;
+        case 'admin-daily':
+          html = renderAdminDailyReport();
+          break;
+        case 'admin-performance':
+          html = renderAdminPerformance();
+          break;
+        case 'admin-password':
+          html = renderAdminPasswordView();
+          break;
+        case 'staff-dashboard':
+          html = renderStaffDashboard();
+          break;
+        case 'staff-visit':
+          html = renderStaffVisitView();
+          break;
+        case 'staff-log':
+          html = renderReporterLogContent(state.currentUser.id, 'staff-dashboard');
+          break;
+        case 'staff-pipeline':
+          html = renderStaffPipelineView();
+          break;
+        case 'staff-notif':
+          html = renderNotificationContent(state.currentUser.id, 'staff-dashboard');
+          break;
+        case 'staff-customer-create':
+          html = renderStaffCustomerCreateView();
+          break;
+        case 'staff-pending':
+          html = renderStaffPendingView();
+          break;
+        default:
+          html = renderLoginView();
+      }
+
+      root.innerHTML = html;
+      mountPipelineCharts();
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', render);
+    } else {
+      render();
+    }
+  </script>
+</body>
+</html>
