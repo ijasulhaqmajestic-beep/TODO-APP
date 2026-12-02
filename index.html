@@ -519,6 +519,21 @@
       };
     }
 
+    const SUPABASE_URL = 'https://sbjdpqnqqtkrktwpphoc.supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_JGameAqpnFLJswAeGGMctQ_oHTQc7NG';
+    const PENDING_OPS_KEY = 'fieldpulse_v2_pending_ops';
+    const CLOUD_MIGRATED_KEY = 'fieldpulse_v2_cloud_migrated';
+
+    const cloudState = {
+      status: 'syncing', // 'syncing' | 'synced' | 'offline' | 'setup_needed'
+      lastSyncAt: null,
+      inFlight: false,
+      syncPromise: null,
+      setupNotified: false,
+      lastSnapshotSig: '',
+      lastViewRendered: null
+    };
+
     function loadDB() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
@@ -549,6 +564,407 @@
       } catch (e) {
         console.error('Storage error', e);
       }
+    }
+
+    function loadPendingOps() {
+      try {
+        const raw = localStorage.getItem(PENDING_OPS_KEY);
+        const parsed = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed) ? parsed : [];
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function savePendingOps(ops) {
+      try {
+        localStorage.setItem(PENDING_OPS_KEY, JSON.stringify(ops));
+      } catch (e) {
+        console.error('Pending ops storage error', e);
+      }
+    }
+
+    function enqueuePendingOp(op) {
+      const ops = loadPendingOps();
+      ops.push(op);
+      savePendingOps(ops);
+    }
+
+    function sbHeaders(extra = {}) {
+      return {
+        apikey: SUPABASE_KEY,
+        'Content-Type': 'application/json',
+        ...extra
+      };
+    }
+
+    async function sbParseError(res) {
+      let body = null;
+      try {
+        body = await res.json();
+      } catch (e) {
+        try {
+          body = { message: await res.text() };
+        } catch (_) {
+          body = { message: res.statusText || 'Request failed' };
+        }
+      }
+      const err = new Error((body && body.message) || `HTTP ${res.status}`);
+      err.status = res.status;
+      err.code = body && body.code;
+      return err;
+    }
+
+    function isTableMissingError(err) {
+      return Boolean(err && (err.status === 404 || err.code === 'PGRST205' || err.code === '42P01'));
+    }
+
+    async function sbSelectAll(table, orderQuery = '') {
+      const pageSize = 1000;
+      let offset = 0;
+      const allRows = [];
+      while (true) {
+        const qs = orderQuery ? `?select=*&order=${orderQuery}` : '?select=*';
+        const res = await fetch(`${SUPABASE_URL}/rest/v1/${table}${qs}`, {
+          method: 'GET',
+          headers: sbHeaders({ Range: `${offset}-${offset + pageSize - 1}` })
+        });
+        if (!res.ok) throw await sbParseError(res);
+        const batch = await res.json();
+        if (!Array.isArray(batch) || batch.length === 0) break;
+        allRows.push(...batch);
+        if (batch.length < pageSize) break;
+        offset += pageSize;
+      }
+      return allRows;
+    }
+
+    async function sbUpsert(table, rows, options = {}) {
+      const list = Array.isArray(rows) ? rows : [rows];
+      if (list.length === 0) return;
+      const prefer = options.ignoreDuplicates
+        ? 'resolution=ignore-duplicates,return=minimal'
+        : 'resolution=merge-duplicates,return=minimal';
+      const chunkSize = 200;
+      for (let i = 0; i < list.length; i += chunkSize) {
+        const chunk = list.slice(i, i + chunkSize);
+        const res = await fetch(`${SUPABASE_URL}/rest/v1/${table}`, {
+          method: 'POST',
+          headers: sbHeaders({ Prefer: prefer }),
+          body: JSON.stringify(chunk)
+        });
+        if (!res.ok) throw await sbParseError(res);
+      }
+    }
+
+    async function sbDelete(table, filterQuery) {
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/${table}?${filterQuery}`, {
+        method: 'DELETE',
+        headers: sbHeaders({ Prefer: 'return=minimal' })
+      });
+      if (!res.ok) throw await sbParseError(res);
+    }
+
+    function visitToRow(v) {
+      return {
+        id: v.id,
+        staff_id: v.staffId,
+        customer_id: v.customerId,
+        location: v.location || '',
+        date: v.date || '',
+        time: v.time || '',
+        contact_person: v.contactPerson || '',
+        designation: v.designation || '',
+        phone: v.phone || '',
+        purpose: v.purpose || '',
+        product_displayed: v.productDisplayed || '',
+        result: v.result || '',
+        sale_selection: v.saleSelection || '',
+        follow_up_date: v.followUpDate || '',
+        payment_date: v.paymentDate || '',
+        status: v.status || 'saved'
+      };
+    }
+
+    function rowToVisit(r) {
+      return {
+        id: r.id,
+        staffId: r.staff_id,
+        customerId: r.customer_id,
+        location: r.location || '',
+        date: r.date || '',
+        time: r.time || '',
+        contactPerson: r.contact_person || '',
+        designation: r.designation || '',
+        phone: r.phone || '',
+        purpose: r.purpose || '',
+        productDisplayed: r.product_displayed || '',
+        result: r.result || '',
+        saleSelection: r.sale_selection || '',
+        followUpDate: r.follow_up_date || '',
+        paymentDate: r.payment_date || '',
+        status: r.status || 'saved'
+      };
+    }
+
+    function staffToRow(s) {
+      return { id: s.id, name: s.name, password: s.password, team: s.team };
+    }
+
+    function rowToStaff(r) {
+      return { id: r.id, name: r.name, password: r.password, team: r.team };
+    }
+
+    function customerToRow(c) {
+      return { id: c.id, name: c.name, grade: c.grade, team: c.team };
+    }
+
+    function rowToCustomer(r) {
+      return { id: r.id, name: r.name, grade: r.grade, team: r.team };
+    }
+
+    function sortCustomers(list) {
+      return list.slice().sort((a, b) => {
+        const aCustom = String(a.id).startsWith('C_');
+        const bCustom = String(b.id).startsWith('C_');
+        if (aCustom && !bCustom) return -1;
+        if (!aCustom && bCustom) return 1;
+        if (aCustom && bCustom) return String(b.id).localeCompare(String(a.id));
+        const aNum = parseInt(String(a.id).replace(/^C/, ''), 10);
+        const bNum = parseInt(String(b.id).replace(/^C/, ''), 10);
+        if (!isNaN(aNum) && !isNaN(bNum)) return aNum - bNum;
+        return String(a.id).localeCompare(String(b.id));
+      });
+    }
+
+    async function executeCloudOp(op) {
+      switch (op.type) {
+        case 'upsert_visit':
+          await sbUpsert('crm_visits', visitToRow(op.payload));
+          break;
+        case 'delete_visit':
+          await sbDelete('crm_visits', `id=eq.${encodeURIComponent(op.visitId)}`);
+          await sbDelete('crm_solved_notifications', `id=in.(${encodeURIComponent(op.visitId + '_followup')},${encodeURIComponent(op.visitId + '_payment')})`);
+          break;
+        case 'upsert_staff':
+          await sbUpsert('crm_staff', staffToRow(op.payload));
+          break;
+        case 'upsert_customer':
+          await sbUpsert('crm_customers', customerToRow(op.payload));
+          break;
+        case 'upsert_setting':
+          await sbUpsert('crm_settings', { key: op.key, value: op.value, updated_at: new Date().toISOString() });
+          break;
+        case 'upsert_solved_notif':
+          await sbUpsert('crm_solved_notifications', { id: op.notifId }, { ignoreDuplicates: true });
+          break;
+      }
+    }
+
+    async function flushPendingOps() {
+      const ops = loadPendingOps();
+      if (ops.length === 0) return;
+      const remaining = [];
+      for (let i = 0; i < ops.length; i++) {
+        try {
+          await executeCloudOp(ops[i]);
+        } catch (err) {
+          remaining.push(...ops.slice(i));
+          savePendingOps(remaining);
+          throw err;
+        }
+      }
+      savePendingOps([]);
+    }
+
+    async function persistCloudOp(op) {
+      try {
+        await flushPendingOps();
+        await executeCloudOp(op);
+        cloudState.status = 'synced';
+        cloudState.lastSyncAt = new Date();
+        cloudState.lastSnapshotSig = JSON.stringify(db);
+        updateSyncBadgeUI();
+        return true;
+      } catch (err) {
+        console.error('Cloud write failed:', err);
+        enqueuePendingOp(op);
+        if (isTableMissingError(err)) {
+          cloudState.status = 'setup_needed';
+          showToast('Saved locally. Run supabase_setup.sql in Supabase to sync across phones.', 'error');
+        } else {
+          cloudState.status = 'offline';
+          showToast('Saved locally — will sync to cloud once online.', 'info');
+        }
+        updateSyncBadgeUI();
+        return false;
+      }
+    }
+
+    function isSafeToAutoRender() {
+      const formViews = new Set(['staff-visit', 'admin-create', 'admin-password', 'staff-customer-create']);
+      if (formViews.has(state.view)) return false;
+      const active = document.activeElement;
+      if (active && ['INPUT', 'TEXTAREA', 'SELECT'].includes(active.tagName)) return false;
+      if (state.view === 'login') {
+        const staffPass = document.getElementById('staff-pass');
+        const adminPass = document.getElementById('admin-pass');
+        if ((staffPass && staffPass.value) || (adminPass && adminPass.value)) return false;
+      }
+      return true;
+    }
+
+    function getSyncBadgeMeta() {
+      const pendingCount = loadPendingOps().length;
+      if (cloudState.status === 'syncing') {
+        return { label: 'Syncing...', dot: 'bg-sky-400 animate-pulse', pill: 'bg-slate-800 text-sky-200 border-sky-500/40' };
+      }
+      if (cloudState.status === 'synced') {
+        return { label: 'Cloud Synced', dot: 'bg-emerald-400', pill: 'bg-slate-800 text-emerald-200 border-emerald-500/40' };
+      }
+      if (cloudState.status === 'setup_needed') {
+        return { label: 'Setup SQL', dot: 'bg-amber-400', pill: 'bg-amber-500/20 text-amber-200 border-amber-400/50' };
+      }
+      const suffix = pendingCount > 0 ? ` (${pendingCount})` : '';
+      return { label: `Offline${suffix}`, dot: 'bg-rose-400', pill: 'bg-rose-500/20 text-rose-200 border-rose-400/50' };
+    }
+
+    function updateSyncBadgeUI() {
+      const meta = getSyncBadgeMeta();
+      const headerBtn = document.getElementById('cloud-sync-btn');
+      if (headerBtn) {
+        headerBtn.className = `px-3 py-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition hover:opacity-90 ${meta.pill}`;
+        headerBtn.innerHTML = `<span class="w-2 h-2 rounded-full ${meta.dot}"></span><span>${meta.label}</span>`;
+      }
+      const loginBadge = document.getElementById('login-sync-badge');
+      if (loginBadge) {
+        const loginText =
+          cloudState.status === 'synced' ? 'Cloud Sync Active • Live across phones'
+          : cloudState.status === 'syncing' ? 'Connecting to cloud database...'
+          : cloudState.status === 'setup_needed' ? 'Supabase tables not created yet (run SQL setup)'
+          : 'Offline mode • Using local cache';
+        const loginCls =
+          cloudState.status === 'synced' ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+          : cloudState.status === 'syncing' ? 'bg-sky-50 text-sky-700 border-sky-200'
+          : cloudState.status === 'setup_needed' ? 'bg-amber-50 text-amber-800 border-amber-200'
+          : 'bg-rose-50 text-rose-700 border-rose-200';
+        loginBadge.className = `mt-4 px-3 py-2 rounded-xl border text-xs font-semibold flex items-center justify-center gap-2 ${loginCls}`;
+        loginBadge.innerHTML = `<span class="w-2 h-2 rounded-full ${meta.dot}"></span><span>${loginText}</span>`;
+      }
+    }
+
+    async function syncFromCloud(options = {}) {
+      const { silent = true, forceRender = false, allowRender = true } = options;
+      if (cloudState.syncPromise) {
+        const res = await cloudState.syncPromise;
+        if (allowRender && forceRender) render();
+        return res;
+      }
+      cloudState.inFlight = true;
+      cloudState.status = 'syncing';
+      updateSyncBadgeUI();
+
+      cloudState.syncPromise = (async () => {
+      try {
+        await flushPendingOps();
+
+        const [settingsRows, staffRows, customerRows, visitRows, solvedRows] = await Promise.all([
+          sbSelectAll('crm_settings'),
+          sbSelectAll('crm_staff', 'created_at.asc,id.asc'),
+          sbSelectAll('crm_customers', 'id.asc'),
+          sbSelectAll('crm_visits', 'created_at.desc,id.desc'),
+          sbSelectAll('crm_solved_notifications')
+        ]);
+
+        let finalStaff = staffRows.map(rowToStaff);
+        if (finalStaff.length === 0) {
+          await sbUpsert('crm_staff', SEED_STAFF.map(staffToRow), { ignoreDuplicates: true });
+          finalStaff = JSON.parse(JSON.stringify(SEED_STAFF));
+        }
+
+        let finalCustomers = sortCustomers(customerRows.map(rowToCustomer));
+        if (finalCustomers.length === 0) {
+          await sbUpsert('crm_customers', SEED_CUSTOMERS.map(customerToRow), { ignoreDuplicates: true });
+          finalCustomers = JSON.parse(JSON.stringify(SEED_CUSTOMERS));
+        }
+
+        const adminRow = settingsRows.find(r => r.key === 'adminPassword');
+        let finalAdminPass = adminRow ? adminRow.value : (db.adminPassword || '1234');
+        if (!adminRow) {
+          await sbUpsert('crm_settings', { key: 'adminPassword', value: finalAdminPass }, { ignoreDuplicates: true });
+        }
+
+        let finalVisits = visitRows.map(rowToVisit);
+        let finalSolved = solvedRows.map(r => r.id);
+
+        // One-time migration of any pre-existing local-only visits into Supabase
+        if (!localStorage.getItem(CLOUD_MIGRATED_KEY)) {
+          const cloudVisitIds = new Set(finalVisits.map(v => v.id));
+          const localOnlyVisits = (db.visits || []).filter(v => !cloudVisitIds.has(v.id));
+          if (localOnlyVisits.length > 0) {
+            await sbUpsert('crm_visits', localOnlyVisits.map(visitToRow), { ignoreDuplicates: true });
+            finalVisits = [...localOnlyVisits, ...finalVisits];
+          }
+          const cloudSolvedSet = new Set(finalSolved);
+          const localOnlySolved = (db.solvedNotificationIds || []).filter(id => !cloudSolvedSet.has(id));
+          if (localOnlySolved.length > 0) {
+            await sbUpsert('crm_solved_notifications', localOnlySolved.map(id => ({ id })), { ignoreDuplicates: true });
+            finalSolved = [...finalSolved, ...localOnlySolved];
+          }
+          localStorage.setItem(CLOUD_MIGRATED_KEY, '1');
+        }
+
+        const nextDb = {
+          adminPassword: finalAdminPass,
+          staff: finalStaff,
+          customers: finalCustomers,
+          visits: finalVisits,
+          solvedNotificationIds: finalSolved
+        };
+
+        const nextSig = JSON.stringify(nextDb);
+        const changed = nextSig !== cloudState.lastSnapshotSig;
+        db = nextDb;
+        saveDB();
+        cloudState.lastSnapshotSig = nextSig;
+        cloudState.status = 'synced';
+        cloudState.lastSyncAt = new Date();
+
+        if (state.currentUser && state.currentUser.role === 'staff') {
+          const freshStaff = db.staff.find(s => s.id === state.currentUser.id);
+          if (freshStaff) state.currentUser = { role: 'staff', ...freshStaff };
+        }
+
+        updateSyncBadgeUI();
+        if (allowRender && (forceRender || (changed && isSafeToAutoRender()))) {
+          render();
+        }
+        if (!silent) showToast('Synced latest data from cloud!');
+        return true;
+      } catch (err) {
+        console.error('Cloud sync error:', err);
+        if (isTableMissingError(err)) {
+          cloudState.status = 'setup_needed';
+          if (!silent || !cloudState.setupNotified) {
+            cloudState.setupNotified = true;
+            showToast('Run supabase_setup.sql in Supabase SQL Editor to enable cross-phone sync.', 'error');
+          }
+        } else {
+          cloudState.status = 'offline';
+          if (!silent) showToast('Could not reach cloud database. Using local cache.', 'error');
+        }
+        updateSyncBadgeUI();
+        return false;
+      } finally {
+        cloudState.inFlight = false;
+        cloudState.syncPromise = null;
+      }
+      })();
+      return cloudState.syncPromise;
+    }
+
+    async function handleManualSync() {
+      await syncFromCloud({ silent: false, forceRender: true, allowRender: true });
     }
 
     const todayStr = new Date().toISOString().split('T')[0];
@@ -741,13 +1157,24 @@
       resetDraft();
 
       if (targetStatus === 'saved') {
-        showToast('Visit report saved to Reporter Log!');
+        showToast('Saving visit report to cloud...', 'info');
         state.view = returnView;
       } else {
-        showToast('Visit saved to Pending queue.', 'info');
+        showToast('Saving pending visit to cloud...', 'info');
         state.view = returnView;
       }
       render();
+
+      persistCloudOp({ type: 'upsert_visit', payload: visitPayload }).then((ok) => {
+        if (ok) {
+          showToast(
+            targetStatus === 'saved'
+              ? 'Visit report saved & synced to cloud!'
+              : 'Pending visit saved & synced to cloud!',
+            targetStatus === 'saved' ? 'success' : 'info'
+          );
+        }
+      });
     }
 
     function openVisitForEdit(visitId, returnView = 'staff-log') {
@@ -794,19 +1221,39 @@
       saveDB();
       showToast('Visit report deleted from Reporter Log.', 'info');
       render();
+      persistCloudOp({ type: 'delete_visit', visitId });
     }
 
     function openPendingVisitForRefill(visitId) {
       openVisitForEdit(visitId, 'staff-dashboard');
     }
 
-    function handleLogin(e) {
+    async function handleLogin(e) {
       e.preventDefault();
-      if (state.loginTab === 'admin') {
-        const user = document.getElementById('admin-user').value.trim();
-        const pass = document.getElementById('admin-pass').value.trim();
+      const loginTab = state.loginTab;
+      const adminUser = loginTab === 'admin' ? document.getElementById('admin-user').value.trim() : '';
+      const adminPassInput = loginTab === 'admin' ? document.getElementById('admin-pass').value.trim() : '';
+      const staffId = loginTab === 'staff' ? document.getElementById('staff-select').value : '';
+      const staffPassInput = loginTab === 'staff' ? document.getElementById('staff-pass').value.trim() : '';
+
+      const submitBtn = e.target && e.target.querySelector ? e.target.querySelector('button[type="submit"]') : null;
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Syncing & Logging In...';
+      }
+
+      try {
+        await syncFromCloud({ silent: true, allowRender: false });
+      } finally {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = `Log In as ${loginTab === 'staff' ? 'Staff' : 'Admin'}`;
+        }
+      }
+
+      if (loginTab === 'admin') {
         const currentAdminPass = db.adminPassword || '1234';
-        if (user === 'admin' && pass === currentAdminPass) {
+        if (adminUser === 'admin' && adminPassInput === currentAdminPass) {
           state.currentUser = { role: 'admin', name: 'Administrator' };
           state.view = 'admin-dashboard';
           showToast('Logged in as Admin');
@@ -815,14 +1262,12 @@
           showToast('Invalid Admin credentials', 'error');
         }
       } else {
-        const staffId = document.getElementById('staff-select').value;
-        const pass = document.getElementById('staff-pass').value.trim();
         const staffMember = db.staff.find(s => s.id === staffId);
         if (!staffMember) {
           showToast('Please select a staff member', 'error');
           return;
         }
-        if (staffMember.password === pass) {
+        if (staffMember.password === staffPassInput) {
           state.currentUser = { role: 'staff', ...staffMember };
           state.view = 'staff-dashboard';
           showToast(`Welcome back, ${staffMember.name}!`);
@@ -847,16 +1292,18 @@
       const team = document.getElementById('new-staff-team').value.trim().toUpperCase();
       if (!name || !password || !team) return;
 
-      db.staff.push({
+      const newStaff = {
         id: 'S_' + Date.now(),
         name,
         password,
         team
-      });
+      };
+      db.staff.push(newStaff);
       saveDB();
       showToast(`Staff "${name}" added to ${team}`);
       e.target.reset();
       render();
+      persistCloudOp({ type: 'upsert_staff', payload: newStaff });
     }
 
     function handleCreateCustomer(e, isStaff = false) {
@@ -870,12 +1317,13 @@
       const team = teamEl ? teamEl.value.trim().toUpperCase() : 'TEAM A';
       if (!name) return;
 
-      db.customers.unshift({
+      const newCustomer = {
         id: 'C_' + Date.now(),
         name,
         grade,
         team
-      });
+      };
+      db.customers.unshift(newCustomer);
       saveDB();
       showToast(`Customer "${name}" (Grade ${grade}) created!`);
       if (isStaff) {
@@ -884,6 +1332,7 @@
         e.target.reset();
       }
       render();
+      persistCloudOp({ type: 'upsert_customer', payload: newCustomer });
     }
 
     function handleChangeStaffTeam(e) {
@@ -912,6 +1361,7 @@
       saveDB();
       showToast(`Updated ${st.name}'s ${updates.join(' and ')}`);
       render();
+      persistCloudOp({ type: 'upsert_staff', payload: { ...st } });
     }
 
     function handleChangeCustomerGrade(e) {
@@ -924,6 +1374,7 @@
       saveDB();
       showToast(`Updated ${cust.name} to Grade ${newGrade}`);
       render();
+      persistCloudOp({ type: 'upsert_customer', payload: { ...cust } });
     }
 
     function handleChangeAdminPassword(e) {
@@ -951,6 +1402,7 @@
       e.target.reset();
       showToast('Admin password updated successfully!');
       render();
+      persistCloudOp({ type: 'upsert_setting', key: 'adminPassword', value: newPass });
     }
 
     function getStaffNotifications(staffId) {
@@ -997,27 +1449,35 @@
         saveDB();
         showToast('Notification marked as solved!');
         render();
+        persistCloudOp({ type: 'upsert_solved_notif', notifId });
       }
     }
 
     function renderHeader(title, subtitle, backView) {
+      const meta = getSyncBadgeMeta();
       return `
         <header class="bg-slate-900 text-white px-4 sm:px-6 py-4 shadow-md sticky top-0 z-30">
           <div class="max-w-5xl mx-auto flex items-center justify-between gap-3">
-            <div class="flex items-center gap-3">
+            <div class="flex items-center gap-3 min-w-0">
               ${backView ? `
-                <button onclick="state.view='${backView}'; state.confirmDeleteVisitId=null; render();" class="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 transition">
+                <button onclick="state.view='${backView}'; state.confirmDeleteVisitId=null; render();" class="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 transition shrink-0">
                   <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
                 </button>
               ` : ''}
-              <div>
-                <h1 class="text-base sm:text-lg font-extrabold tracking-tight">${escapeHtml(title)}</h1>
-                ${subtitle ? `<p class="text-xs text-slate-400">${escapeHtml(subtitle)}</p>` : ''}
+              <div class="min-w-0">
+                <h1 class="text-base sm:text-lg font-extrabold tracking-tight truncate">${escapeHtml(title)}</h1>
+                ${subtitle ? `<p class="text-xs text-slate-400 truncate">${escapeHtml(subtitle)}</p>` : ''}
               </div>
             </div>
-            <button onclick="handleLogout()" class="px-3.5 py-2 rounded-xl bg-rose-600/90 hover:bg-rose-600 text-xs font-bold text-white transition">
-              Logout
-            </button>
+            <div class="flex items-center gap-2 shrink-0">
+              <button id="cloud-sync-btn" type="button" onclick="handleManualSync()" title="Tap to refresh data from cloud" class="px-3 py-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition hover:opacity-90 ${meta.pill}">
+                <span class="w-2 h-2 rounded-full ${meta.dot}"></span>
+                <span>${meta.label}</span>
+              </button>
+              <button onclick="handleLogout()" class="px-3.5 py-2 rounded-xl bg-rose-600/90 hover:bg-rose-600 text-xs font-bold text-white transition">
+                Logout
+              </button>
+            </div>
           </div>
         </header>
       `;
@@ -1070,6 +1530,7 @@
                   Log In as ${state.loginTab === 'staff' ? 'Staff' : 'Admin'}
                 </button>
               </form>
+              <div id="login-sync-badge" class="mt-4"></div>
             </div>
           </div>
         </div>
@@ -2154,13 +2615,55 @@
       }
 
       root.innerHTML = html;
+      updateSyncBadgeUI();
       mountPipelineCharts();
+
+      if (state.view !== cloudState.lastViewRendered) {
+        cloudState.lastViewRendered = state.view;
+        const syncOnEnterViews = new Set([
+          'admin-reporter-staff',
+          'admin-reporter-detail',
+          'admin-daily',
+          'admin-performance',
+          'admin-notif-staff',
+          'admin-notif-detail',
+          'staff-log',
+          'staff-pending',
+          'staff-notif',
+          'staff-pipeline'
+        ]);
+        if (syncOnEnterViews.has(state.view)) {
+          const stale = !cloudState.lastSyncAt || (Date.now() - cloudState.lastSyncAt.getTime() > 3000);
+          if (stale) syncFromCloud({ silent: true, allowRender: true });
+        }
+      }
+    }
+
+    function initApp() {
+      render();
+      syncFromCloud({ silent: true, allowRender: true });
+
+      setInterval(() => {
+        if (document.visibilityState === 'visible') {
+          syncFromCloud({ silent: true, allowRender: true });
+        }
+      }, 15000);
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+          syncFromCloud({ silent: true, allowRender: true });
+        }
+      });
+
+      window.addEventListener('online', () => {
+        syncFromCloud({ silent: true, allowRender: true });
+      });
     }
 
     if (document.readyState === 'loading') {
-      document.addEventListener('DOMContentLoaded', render);
+      document.addEventListener('DOMContentLoaded', initApp);
     } else {
-      render();
+      initApp();
     }
   </script>
 </body>
