@@ -968,7 +968,14 @@
       await syncFromCloud({ silent: false, forceRender: true, allowRender: true });
     }
 
-    const todayStr = new Date().toISOString().split('T')[0];
+    function formatLocalDate(d = new Date()) {
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    }
+
+    const todayStr = formatLocalDate();
 
     let state = {
       loginTab: 'staff',
@@ -978,6 +985,7 @@
       selectedStaffIdForAdmin: null,
       logFromDate: '',
       logToDate: '',
+      logPeriodPreset: 'ALL',
       dailyFromDate: todayStr,
       dailyToDate: todayStr,
       dailyStaffId: 'ALL',
@@ -1073,7 +1081,7 @@
 
     function handleCheckIn() {
       const now = new Date();
-      const dateStr = now.toISOString().split('T')[0];
+      const dateStr = formatLocalDate(now);
       const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
       state.visitDraft.checkedIn = true;
@@ -1701,25 +1709,74 @@
       `;
     }
 
+    function setReporterLogPreset(preset, shouldRender = true) {
+      state.logPeriodPreset = preset;
+      const now = new Date();
+      if (preset === 'TODAY') {
+        const today = formatLocalDate(now);
+        state.logFromDate = today;
+        state.logToDate = today;
+      } else if (preset === 'WEEK') {
+        const day = now.getDay();
+        const diffToMon = (day === 0 ? -6 : 1) - day;
+        const mon = new Date(now);
+        mon.setDate(now.getDate() + diffToMon);
+        const sun = new Date(mon);
+        sun.setDate(mon.getDate() + 6);
+        state.logFromDate = formatLocalDate(mon);
+        state.logToDate = formatLocalDate(sun);
+      } else if (preset === 'MONTH') {
+        const y = now.getFullYear();
+        const m = String(now.getMonth() + 1).padStart(2, '0');
+        const lastDay = new Date(y, now.getMonth() + 1, 0).getDate();
+        state.logFromDate = `${y}-${m}-01`;
+        state.logToDate = `${y}-${m}-${String(lastDay).padStart(2, '0')}`;
+      } else {
+        state.logFromDate = '';
+        state.logToDate = '';
+      }
+      if (shouldRender) render();
+    }
+
+    function openAdminStaffDetail(staffId, mode) {
+      state.selectedStaffIdForAdmin = staffId;
+      if (mode === 'log') {
+        setReporterLogPreset('TODAY', false);
+        state.view = 'admin-reporter-detail';
+      } else {
+        state.view = 'admin-notif-detail';
+      }
+      render();
+    }
+
     function renderAdminStaffList(mode) {
+      const today = formatLocalDate();
       const title = mode === 'log' ? 'Reporter Log — Select Staff' : 'Notifications — Select Staff';
+      const subtitle = mode === 'log'
+        ? `Showing today's reports (${today}) — Select a staff member`
+        : 'Select a staff member to inspect details';
       return `
-        ${renderHeader(title, 'Select a staff member to inspect details', 'admin-dashboard')}
+        ${renderHeader(title, subtitle, 'admin-dashboard')}
         <main class="max-w-3xl w-full mx-auto p-4 sm:p-6 space-y-3 fade-in">
           ${db.staff.map(s => {
             const count = mode === 'log'
-              ? db.visits.filter(v => v.staffId === s.id && v.status === 'saved').length
+              ? db.visits.filter(v => v.staffId === s.id && v.status === 'saved' && v.date === today).length
               : getStaffNotifications(s.id).length;
-            const nextView = mode === 'log' ? 'admin-reporter-detail' : 'admin-notif-detail';
+            const badgeClass = mode === 'notif'
+              ? (count > 0 ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-700')
+              : (count > 0 ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-600');
+            const badgeText = mode === 'log'
+              ? `${count} ${count === 1 ? 'Report' : 'Reports'} Today`
+              : `${count} Alerts`;
             return `
-              <button onclick="state.selectedStaffIdForAdmin='${escapeHtml(s.id)}'; state.logFromDate=''; state.logToDate=''; state.view='${nextView}'; render();" class="w-full p-5 rounded-2xl bg-white hover:bg-indigo-50/60 border border-slate-200/80 shadow-sm flex items-center justify-between transition text-left">
+              <button onclick="openAdminStaffDetail('${escapeHtml(s.id)}', '${mode}')" class="w-full p-5 rounded-2xl bg-white hover:bg-indigo-50/60 border border-slate-200/80 shadow-sm flex items-center justify-between transition text-left">
                 <div>
                   <h3 class="text-base font-extrabold text-slate-900">${escapeHtml(s.name)}</h3>
                   <p class="text-xs text-slate-500 mt-0.5">Team: <span class="font-semibold text-indigo-600">${escapeHtml(s.team)}</span></p>
                 </div>
                 <div class="flex items-center gap-3">
-                  <span class="px-3 py-1 rounded-full text-xs font-extrabold ${mode === 'notif' && count > 0 ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-700'}">
-                    ${count} ${mode === 'log' ? 'Reports' : 'Alerts'}
+                  <span class="px-3 py-1 rounded-full text-xs font-extrabold ${badgeClass}">
+                    ${badgeText}
                   </span>
                   <svg class="w-5 h-5 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
                 </div>
@@ -1751,18 +1808,37 @@
       return `
         ${renderHeader(`${staffMember ? staffMember.name : 'Staff'} — Reporter Log`, `${logs.length} Saved Visit Report(s)`, backView)}
         <main class="max-w-4xl w-full mx-auto p-4 sm:p-6 space-y-5 fade-in">
-          <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200/80 grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
-            <div>
-              <label class="block text-xs font-bold uppercase text-slate-500 mb-1">From Date</label>
-              <input type="date" value="${state.logFromDate}" onchange="state.logFromDate=this.value; render();" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200/80 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="text-xs font-bold uppercase text-slate-500">Quick Filter</span>
+              <div class="flex flex-wrap gap-1.5">
+                <button type="button" onclick="setReporterLogPreset('TODAY')" class="px-3.5 py-1.5 rounded-xl text-xs font-extrabold transition ${state.logPeriodPreset === 'TODAY' ? 'bg-indigo-600 text-white shadow-sm' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">
+                  Today
+                </button>
+                <button type="button" onclick="setReporterLogPreset('WEEK')" class="px-3.5 py-1.5 rounded-xl text-xs font-extrabold transition ${state.logPeriodPreset === 'WEEK' ? 'bg-indigo-600 text-white shadow-sm' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">
+                  This Week
+                </button>
+                <button type="button" onclick="setReporterLogPreset('MONTH')" class="px-3.5 py-1.5 rounded-xl text-xs font-extrabold transition ${state.logPeriodPreset === 'MONTH' ? 'bg-indigo-600 text-white shadow-sm' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">
+                  This Month
+                </button>
+                <button type="button" onclick="setReporterLogPreset('ALL')" class="px-3.5 py-1.5 rounded-xl text-xs font-extrabold transition ${state.logPeriodPreset === 'ALL' ? 'bg-indigo-600 text-white shadow-sm' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">
+                  All
+                </button>
+              </div>
             </div>
-            <div>
-              <label class="block text-xs font-bold uppercase text-slate-500 mb-1">To Date</label>
-              <input type="date" value="${state.logToDate}" onchange="state.logToDate=this.value; render();" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end border-t border-slate-100 pt-3">
+              <div>
+                <label class="block text-xs font-bold uppercase text-slate-500 mb-1">From Date</label>
+                <input type="date" value="${state.logFromDate}" onchange="state.logFromDate=this.value; state.logPeriodPreset='CUSTOM'; render();" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold uppercase text-slate-500 mb-1">To Date</label>
+                <input type="date" value="${state.logToDate}" onchange="state.logToDate=this.value; state.logPeriodPreset='CUSTOM'; render();" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+              </div>
+              <button type="button" onclick="setReporterLogPreset('ALL')" class="py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 transition">
+                Reset Filter
+              </button>
             </div>
-            <button onclick="state.logFromDate=''; state.logToDate=''; render();" class="py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 transition">
-              Reset Filter
-            </button>
           </div>
 
           ${dates.length === 0 ? `
@@ -1963,8 +2039,8 @@
         mon.setDate(now.getDate() + diffToMon);
         const sun = new Date(mon);
         sun.setDate(mon.getDate() + 6);
-        state.perfFromDate = mon.toISOString().split('T')[0];
-        state.perfToDate = sun.toISOString().split('T')[0];
+        state.perfFromDate = formatLocalDate(mon);
+        state.perfToDate = formatLocalDate(sun);
         state.perfMonth = '';
       } else if (preset === 'MONTH') {
         const y = now.getFullYear();
@@ -2202,7 +2278,7 @@
               <p class="text-xs text-indigo-100 mt-1">Daily check-in & visit report</p>
             </button>
 
-            <button onclick="state.logFromDate=''; state.logToDate=''; state.view='staff-log'; render();" class="p-6 rounded-3xl bg-white hover:bg-slate-50 border border-slate-200/80 shadow-sm text-left transition">
+            <button onclick="setReporterLogPreset('TODAY', false); state.view='staff-log'; render();" class="p-6 rounded-3xl bg-white hover:bg-slate-50 border border-slate-200/80 shadow-sm text-left transition">
               <div class="w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-600 flex items-center justify-center mb-4">
                 <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
               </div>
