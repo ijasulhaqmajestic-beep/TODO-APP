@@ -516,6 +516,7 @@
         staff: JSON.parse(JSON.stringify(SEED_STAFF)),
         customers: JSON.parse(JSON.stringify(SEED_CUSTOMERS)),
         visits: [],
+        tasks: [],
         solvedNotificationIds: []
       };
     }
@@ -551,6 +552,7 @@
         }
         parsed.adminPassword = parsed.adminPassword || '1234';
         parsed.visits = Array.isArray(parsed.visits) ? parsed.visits : [];
+        parsed.tasks = Array.isArray(parsed.tasks) ? parsed.tasks : [];
         parsed.solvedNotificationIds = Array.isArray(parsed.solvedNotificationIds) ? parsed.solvedNotificationIds : [];
         return parsed;
       } catch (e) {
@@ -756,6 +758,13 @@
         case 'upsert_setting':
           await sbUpsert('crm_settings', { key: op.key, value: op.value, updated_at: new Date().toISOString() });
           break;
+        case 'upsert_task':
+          await sbUpsert('crm_settings', { key: 'task:' + op.payload.id, value: JSON.stringify(op.payload), updated_at: new Date().toISOString() });
+          break;
+        case 'delete_task':
+          await sbDelete('crm_settings', `key=eq.${encodeURIComponent('task:' + op.taskId)}`);
+          await sbDelete('crm_solved_notifications', `id=eq.${encodeURIComponent(op.taskId)}`);
+          break;
         case 'upsert_solved_notif':
           await sbUpsert('crm_solved_notifications', { id: op.notifId }, { ignoreDuplicates: true });
           break;
@@ -803,7 +812,7 @@
     }
 
     function isSafeToAutoRender() {
-      const formViews = new Set(['staff-visit', 'admin-create', 'admin-password', 'staff-customer-create']);
+      const formViews = new Set(['staff-visit', 'admin-create', 'admin-password', 'staff-customer-create', 'admin-task', 'staff-task']);
       if (formViews.has(state.view)) return false;
       const active = document.activeElement;
       if (active && ['INPUT', 'TEXTAREA', 'SELECT'].includes(active.tagName)) return false;
@@ -895,6 +904,17 @@
           await sbUpsert('crm_settings', { key: 'adminPassword', value: finalAdminPass }, { ignoreDuplicates: true });
         }
 
+        const finalTasks = [];
+        settingsRows.forEach(r => {
+          if (r.key && String(r.key).startsWith('task:')) {
+            try {
+              const parsedTask = JSON.parse(r.value);
+              if (parsedTask && parsedTask.id) finalTasks.push(parsedTask);
+            } catch (_) {}
+          }
+        });
+        finalTasks.sort((a, b) => String(b.createdAt || b.id).localeCompare(String(a.createdAt || a.id)));
+
         let finalVisits = visitRows.map(rowToVisit);
         let finalSolved = solvedRows.map(r => r.id);
 
@@ -920,6 +940,7 @@
           staff: finalStaff,
           customers: finalCustomers,
           visits: finalVisits,
+          tasks: finalTasks,
           solvedNotificationIds: finalSolved
         };
 
@@ -986,6 +1007,7 @@
       logFromDate: '',
       logToDate: '',
       logPeriodPreset: 'ALL',
+      notifTab: 'repayment',
       dailyFromDate: todayStr,
       dailyToDate: todayStr,
       dailyStaffId: 'ALL',
@@ -1414,32 +1436,72 @@
       persistCloudOp({ type: 'upsert_setting', key: 'adminPassword', value: newPass });
     }
 
-    function getStaffNotifications(staffId) {
+    function handleCreateTask(e) {
+      e.preventDefault();
+      const staffId = document.getElementById('task-staff').value;
+      const customerName = document.getElementById('task-customer').value.trim().toUpperCase();
+      const place = document.getElementById('task-place').value.trim();
+
+      if (!staffId) {
+        showToast('Please select a staff member.', 'error');
+        return;
+      }
+      if (!customerName) {
+        showToast('Please enter or select a customer.', 'error');
+        return;
+      }
+      if (!place) {
+        showToast('Please enter a place.', 'error');
+        return;
+      }
+
+      const now = new Date();
+      const newTask = {
+        id: 'T_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        staffId,
+        customerName,
+        place,
+        date: formatLocalDate(now),
+        time: now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        createdAt: now.toISOString(),
+        createdBy: state.currentUser ? state.currentUser.name : 'User'
+      };
+
+      if (!Array.isArray(db.tasks)) db.tasks = [];
+      db.tasks.unshift(newTask);
+      saveDB();
+      e.target.reset();
+      showToast('Saving task to cloud...', 'info');
+      render();
+
+      persistCloudOp({ type: 'upsert_task', payload: newTask }).then((ok) => {
+        if (ok) showToast('Task saved & synced to cloud!');
+      });
+    }
+
+    function handleDeleteTask(taskId) {
+      db.tasks = (db.tasks || []).filter(t => t.id !== taskId);
+      db.solvedNotificationIds = db.solvedNotificationIds.filter(nid => nid !== taskId);
+      saveDB();
+      showToast('Task deleted.', 'info');
+      render();
+      persistCloudOp({ type: 'delete_task', taskId });
+    }
+
+    function getStaffNotificationBuckets(staffId) {
       const savedVisits = db.visits.filter(v => v.staffId === staffId && v.status === 'saved');
-      const items = [];
+      const repayment = [];
+      const followup = [];
+
       savedVisits.forEach(v => {
         const cust = db.customers.find(c => c.id === v.customerId);
         const custName = cust ? cust.name : 'Unknown Customer';
-        if (v.followUpDate) {
-          const nid = `${v.id}_followup`;
-          if (!db.solvedNotificationIds.includes(nid)) {
-            items.push({
-              id: nid,
-              type: 'Follow-up Due',
-              date: v.followUpDate,
-              customerName: custName,
-              contactPerson: v.contactPerson,
-              phone: v.phone,
-              visitDate: v.date
-            });
-          }
-        }
         if (v.paymentDate) {
           const nid = `${v.id}_payment`;
           if (!db.solvedNotificationIds.includes(nid)) {
-            items.push({
+            repayment.push({
               id: nid,
-              type: 'Payment Due',
+              type: 'Repayment',
               date: v.paymentDate,
               customerName: custName,
               contactPerson: v.contactPerson,
@@ -1448,8 +1510,58 @@
             });
           }
         }
+        if (v.followUpDate) {
+          const nid = `${v.id}_followup`;
+          if (!db.solvedNotificationIds.includes(nid)) {
+            followup.push({
+              id: nid,
+              type: 'Follow-up',
+              date: v.followUpDate,
+              customerName: custName,
+              contactPerson: v.contactPerson,
+              phone: v.phone,
+              visitDate: v.date
+            });
+          }
+        }
       });
-      return items.sort((a, b) => a.date.localeCompare(b.date));
+
+      const tasklog = (db.tasks || [])
+        .filter(t => t.staffId === staffId && !db.solvedNotificationIds.includes(t.id))
+        .map(t => ({
+          id: t.id,
+          type: 'Tasklog',
+          date: t.date || '',
+          time: t.time || '',
+          customerName: t.customerName || 'Unknown Customer',
+          place: t.place || '',
+          createdBy: t.createdBy || ''
+        }));
+
+      repayment.sort((a, b) => a.date.localeCompare(b.date));
+      followup.sort((a, b) => a.date.localeCompare(b.date));
+
+      return {
+        repayment,
+        tasklog,
+        followup,
+        total: repayment.length + tasklog.length + followup.length
+      };
+    }
+
+    function getStaffNotifications(staffId) {
+      const b = getStaffNotificationBuckets(staffId);
+      return [...b.repayment, ...b.tasklog, ...b.followup];
+    }
+
+    function openNotificationsView(viewName, staffId) {
+      const b = getStaffNotificationBuckets(staffId);
+      if (b.repayment.length > 0) state.notifTab = 'repayment';
+      else if (b.tasklog.length > 0) state.notifTab = 'tasklog';
+      else if (b.followup.length > 0) state.notifTab = 'followup';
+      else state.notifTab = 'repayment';
+      state.view = viewName;
+      render();
     }
 
     function solveNotification(notifId) {
@@ -1548,6 +1660,7 @@
 
     function renderAdminDashboard() {
       const totalNotifs = db.staff.reduce((acc, s) => acc + getStaffNotifications(s.id).length, 0);
+      const activeTaskCount = (db.tasks || []).filter(t => !db.solvedNotificationIds.includes(t.id)).length;
       return `
         ${renderHeader('Admin Console', `${db.staff.length} Staff • ${db.customers.length} Customers`, null)}
         <main class="max-w-4xl w-full mx-auto p-4 sm:p-6 space-y-6 fade-in">
@@ -1558,6 +1671,15 @@
               </div>
               <h2 class="text-lg font-extrabold text-slate-900">Create</h2>
               <p class="text-xs text-slate-500 mt-1">Staff Creation, Customer Creation, Change Staff & Customer</p>
+            </button>
+
+            <button onclick="state.view='admin-task'; render();" class="p-6 rounded-3xl bg-white hover:bg-teal-50/50 border border-slate-200/80 shadow-sm text-left transition group relative">
+              ${activeTaskCount > 0 ? `<span class="absolute top-5 right-5 px-3 py-1 rounded-full bg-teal-600 text-white text-xs font-extrabold">${activeTaskCount}</span>` : ''}
+              <div class="w-12 h-12 rounded-2xl bg-teal-100 text-teal-600 flex items-center justify-center mb-4 group-hover:scale-105 transition">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
+              </div>
+              <h2 class="text-lg font-extrabold text-slate-900">Task</h2>
+              <p class="text-xs text-slate-500 mt-1">Assign tasks with Staff, Customer & Place</p>
             </button>
 
             <button onclick="state.view='admin-reporter-staff'; render();" class="p-6 rounded-3xl bg-white hover:bg-emerald-50/50 border border-slate-200/80 shadow-sm text-left transition group">
@@ -1574,7 +1696,7 @@
                 <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>
               </div>
               <h2 class="text-lg font-extrabold text-slate-900">Notification</h2>
-              <p class="text-xs text-slate-500 mt-1">Follow-up & payment alerts organized by staff member</p>
+              <p class="text-xs text-slate-500 mt-1">Repayment, tasklog & follow-up alerts by staff</p>
             </button>
 
             <button onclick="state.view='admin-daily'; render();" class="p-6 rounded-3xl bg-white hover:bg-sky-50/50 border border-slate-200/80 shadow-sm text-left transition group">
@@ -1743,10 +1865,10 @@
       if (mode === 'log') {
         setReporterLogPreset('TODAY', false);
         state.view = 'admin-reporter-detail';
+        render();
       } else {
-        state.view = 'admin-notif-detail';
+        openNotificationsView('admin-notif-detail', staffId);
       }
-      render();
     }
 
     function renderAdminStaffList(mode) {
@@ -1915,30 +2037,149 @@
       `;
     }
 
-    function renderNotificationContent(staffId, backView) {
-      const staffMember = db.staff.find(s => s.id === staffId);
-      const notifs = getStaffNotifications(staffId);
+    function renderTaskView(backView) {
+      const isAdmin = state.currentUser && state.currentUser.role === 'admin';
+      const defaultStaffId = !isAdmin && state.currentUser ? state.currentUser.id : '';
+      const allTasks = db.tasks || [];
+      const visibleTasks = isAdmin
+        ? allTasks
+        : allTasks.filter(t => t.staffId === state.currentUser.id || t.createdBy === state.currentUser.name);
 
       return `
-        ${renderHeader(`${staffMember ? staffMember.name : 'Staff'} — Notifications`, `${notifs.length} Active Reminder(s)`, backView)}
-        <main class="max-w-3xl w-full mx-auto p-4 sm:p-6 space-y-3 fade-in">
-          ${notifs.length === 0 ? `
-            <div class="bg-white p-10 rounded-3xl text-center border border-slate-200/80">
-              <p class="text-slate-500 font-semibold text-sm">All follow-up and payment reminders are solved!</p>
+        ${renderHeader('Task', isAdmin ? 'Assign tasks to field staff' : 'Create & manage tasks', backView)}
+        <main class="max-w-3xl w-full mx-auto p-4 sm:p-6 space-y-6 fade-in">
+          <div class="bg-white p-6 rounded-3xl shadow-sm border border-slate-200/80">
+            <h3 class="text-base font-extrabold text-slate-900 mb-4">Add New Task</h3>
+            <form onsubmit="handleCreateTask(event)" class="space-y-4">
+              <div>
+                <label class="block text-xs font-bold uppercase text-slate-500 mb-1.5">Staff</label>
+                <select id="task-staff" required class="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-slate-800 focus:border-teal-500 focus:outline-none">
+                  <option value="">-- Select Staff --</option>
+                  ${db.staff.map(s => `<option value="${escapeHtml(s.id)}" ${defaultStaffId === s.id ? 'selected' : ''}>${escapeHtml(s.name)} (${escapeHtml(s.team)})</option>`).join('')}
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-bold uppercase text-slate-500 mb-1.5">Customer</label>
+                <input id="task-customer" type="text" list="task-customer-list" required placeholder="Search or enter customer name" class="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm font-semibold text-slate-800 focus:border-teal-500 focus:outline-none" />
+                <datalist id="task-customer-list">
+                  ${db.customers.map(c => `<option value="${escapeHtml(c.name)}">${escapeHtml(c.team)} • Grade ${escapeHtml(c.grade)}</option>`).join('')}
+                </datalist>
+              </div>
+              <div>
+                <label class="block text-xs font-bold uppercase text-slate-500 mb-1.5">Place</label>
+                <input id="task-place" type="text" required placeholder="Enter place / location" class="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm text-slate-800 focus:border-teal-500 focus:outline-none" />
+              </div>
+              <button type="submit" class="w-full py-3.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-sm shadow-lg shadow-teal-600/20 transition">
+                Save Task
+              </button>
+            </form>
+          </div>
+
+          <div class="space-y-3">
+            <div class="flex items-center justify-between px-1">
+              <h3 class="text-sm font-extrabold text-slate-800">Task List (${visibleTasks.length})</h3>
             </div>
-          ` : notifs.map(n => `
+            ${visibleTasks.length === 0 ? `
+              <div class="bg-white p-8 rounded-3xl text-center border border-slate-200/80">
+                <p class="text-slate-500 font-semibold text-sm">No tasks created yet.</p>
+              </div>
+            ` : visibleTasks.map(t => {
+              const st = db.staff.find(s => s.id === t.staffId);
+              const isSolved = db.solvedNotificationIds.includes(t.id);
+              return `
+                <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200/80 flex flex-wrap items-center justify-between gap-4">
+                  <div class="space-y-1">
+                    <div class="flex flex-wrap items-center gap-2">
+                      <span class="px-2.5 py-0.5 rounded-lg text-xs font-extrabold ${isSolved ? 'bg-emerald-100 text-emerald-700' : 'bg-teal-100 text-teal-700'}">
+                        ${isSolved ? 'Solved' : 'Active Task'}
+                      </span>
+                      <span class="text-xs font-bold text-slate-600">${escapeHtml(st ? st.name : 'Unknown Staff')}</span>
+                      <span class="text-xs text-slate-400">• ${escapeHtml(t.date || '')} ${escapeHtml(t.time || '')}</span>
+                    </div>
+                    <h4 class="text-base font-extrabold text-slate-900">${escapeHtml(t.customerName)}</h4>
+                    <p class="text-xs text-slate-600">Place: <span class="font-bold text-slate-800">${escapeHtml(t.place)}</span>${t.createdBy ? ` • By: ${escapeHtml(t.createdBy)}` : ''}</p>
+                  </div>
+                  <div class="flex items-center gap-2 shrink-0">
+                    ${!isSolved ? `
+                      <button type="button" onclick="solveNotification('${escapeHtml(t.id)}')" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow transition">
+                        Solve
+                      </button>
+                    ` : ''}
+                    ${isAdmin ? `
+                      <button type="button" onclick="handleDeleteTask('${escapeHtml(t.id)}')" class="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-xs transition">
+                        Delete
+                      </button>
+                    ` : ''}
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </main>
+      `;
+    }
+
+    function renderNotificationContent(staffId, backView) {
+      const staffMember = db.staff.find(s => s.id === staffId);
+      const buckets = getStaffNotificationBuckets(staffId);
+      const activeTab = ['repayment', 'tasklog', 'followup'].includes(state.notifTab) ? state.notifTab : 'repayment';
+      const activeItems = buckets[activeTab] || [];
+
+      const emptyMsg = activeTab === 'repayment'
+        ? 'No pending repayment reminders.'
+        : activeTab === 'tasklog'
+          ? 'No pending tasks in Tasklog.'
+          : 'No pending follow-up reminders.';
+
+      return `
+        ${renderHeader(`${staffMember ? staffMember.name : 'Staff'} — Notifications`, `${buckets.total} Active Item(s)`, backView)}
+        <main class="max-w-3xl w-full mx-auto p-4 sm:p-6 space-y-4 fade-in">
+          <div class="grid grid-cols-3 gap-2 p-1.5 bg-white rounded-2xl shadow-sm border border-slate-200/80">
+            <button type="button" onclick="state.notifTab='repayment'; render();" class="py-3 px-2 rounded-xl text-xs sm:text-sm font-extrabold transition flex items-center justify-center gap-1.5 ${activeTab === 'repayment' ? 'bg-rose-600 text-white shadow' : 'text-slate-600 hover:bg-slate-100'}">
+              <span>Repayment</span>
+              <span class="px-2 py-0.5 rounded-full text-[11px] font-black ${activeTab === 'repayment' ? 'bg-white/20 text-white' : 'bg-rose-100 text-rose-700'}">${buckets.repayment.length}</span>
+            </button>
+            <button type="button" onclick="state.notifTab='tasklog'; render();" class="py-3 px-2 rounded-xl text-xs sm:text-sm font-extrabold transition flex items-center justify-center gap-1.5 ${activeTab === 'tasklog' ? 'bg-teal-600 text-white shadow' : 'text-slate-600 hover:bg-slate-100'}">
+              <span>Tasklog</span>
+              <span class="px-2 py-0.5 rounded-full text-[11px] font-black ${activeTab === 'tasklog' ? 'bg-white/20 text-white' : 'bg-teal-100 text-teal-700'}">${buckets.tasklog.length}</span>
+            </button>
+            <button type="button" onclick="state.notifTab='followup'; render();" class="py-3 px-2 rounded-xl text-xs sm:text-sm font-extrabold transition flex items-center justify-center gap-1.5 ${activeTab === 'followup' ? 'bg-amber-500 text-white shadow' : 'text-slate-600 hover:bg-slate-100'}">
+              <span>Follow-up</span>
+              <span class="px-2 py-0.5 rounded-full text-[11px] font-black ${activeTab === 'followup' ? 'bg-white/20 text-white' : 'bg-amber-100 text-amber-700'}">${buckets.followup.length}</span>
+            </button>
+          </div>
+
+          ${activeItems.length === 0 ? `
+            <div class="bg-white p-10 rounded-3xl text-center border border-slate-200/80">
+              <p class="text-slate-500 font-semibold text-sm">${emptyMsg}</p>
+            </div>
+          ` : activeTab === 'tasklog' ? activeItems.map(n => `
             <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200/80 flex items-center justify-between gap-4">
               <div class="space-y-1">
-                <div class="flex items-center gap-2">
-                  <span class="px-2.5 py-0.5 rounded-lg text-xs font-extrabold ${n.type === 'Payment Due' ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-700'}">
-                    ${escapeHtml(n.type)}
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="px-2.5 py-0.5 rounded-lg text-xs font-extrabold bg-teal-100 text-teal-700">Task</span>
+                  <span class="text-xs font-bold text-slate-600">${escapeHtml(n.date)}${n.time ? ' • ' + escapeHtml(n.time) : ''}</span>
+                </div>
+                <h4 class="text-base font-extrabold text-slate-900">${escapeHtml(n.customerName)}</h4>
+                <p class="text-xs text-slate-600">Place: <span class="font-bold text-slate-800">${escapeHtml(n.place || 'N/A')}</span>${n.createdBy ? ` • Assigned by: ${escapeHtml(n.createdBy)}` : ''}</p>
+              </div>
+              <button type="button" onclick="solveNotification('${escapeHtml(n.id)}')" class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow transition shrink-0">
+                Solve
+              </button>
+            </div>
+          `).join('') : activeItems.map(n => `
+            <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200/80 flex items-center justify-between gap-4">
+              <div class="space-y-1">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="px-2.5 py-0.5 rounded-lg text-xs font-extrabold ${activeTab === 'repayment' ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-700'}">
+                    ${activeTab === 'repayment' ? 'Repayment Due' : 'Follow-up Due'}
                   </span>
                   <span class="text-xs font-bold text-slate-700">Due: ${escapeHtml(n.date)}</span>
                 </div>
                 <h4 class="text-base font-extrabold text-slate-900">${escapeHtml(n.customerName)}</h4>
-                <p class="text-xs text-slate-500">Contact: ${escapeHtml(n.contactPerson || 'N/A')} • Phone: ${escapeHtml(n.phone || 'N/A')}</p>
+                <p class="text-xs text-slate-500">Contact: ${escapeHtml(n.contactPerson || 'N/A')} • Phone: ${escapeHtml(n.phone || 'N/A')}${n.visitDate ? ` • Visit: ${escapeHtml(n.visitDate)}` : ''}</p>
               </div>
-              <button onclick="solveNotification('${escapeHtml(n.id)}')" class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow transition shrink-0">
+              <button type="button" onclick="solveNotification('${escapeHtml(n.id)}')" class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow transition shrink-0">
                 Solve
               </button>
             </div>
@@ -2265,6 +2506,7 @@
       const u = state.currentUser;
       const notifCount = getStaffNotifications(u.id).length;
       const pendingCount = db.visits.filter(v => v.staffId === u.id && v.status === 'pending').length;
+      const activeTaskCount = (db.tasks || []).filter(t => t.staffId === u.id && !db.solvedNotificationIds.includes(t.id)).length;
 
       return `
         ${renderHeader(`Welcome, ${u.name}`, `Team: ${u.team} • Field Marketing Portal`, null)}
@@ -2294,7 +2536,7 @@
               <p class="text-xs text-slate-500 mt-1">Graph models & analytics</p>
             </button>
 
-            <button onclick="state.view='staff-notif'; render();" class="p-6 rounded-3xl bg-white hover:bg-slate-50 border border-slate-200/80 shadow-sm text-left transition relative">
+            <button onclick="openNotificationsView('staff-notif', '${escapeHtml(u.id)}')" class="p-6 rounded-3xl bg-white hover:bg-slate-50 border border-slate-200/80 shadow-sm text-left transition relative">
               <span class="absolute top-5 right-5 min-w-[28px] h-7 px-2 rounded-full bg-rose-600 text-white text-xs font-extrabold flex items-center justify-center shadow">
                 ${notifCount}
               </span>
@@ -2302,7 +2544,20 @@
                 <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>
               </div>
               <h2 class="text-base sm:text-lg font-extrabold text-slate-900">Notification</h2>
-              <p class="text-xs text-slate-500 mt-1">Follow-up & payment due</p>
+              <p class="text-xs text-slate-500 mt-1">Repayment, tasklog & follow-up</p>
+            </button>
+
+            <button onclick="state.view='staff-task'; render();" class="p-6 rounded-3xl bg-white hover:bg-slate-50 border border-slate-200/80 shadow-sm text-left transition relative">
+              ${activeTaskCount > 0 ? `
+                <span class="absolute top-5 right-5 min-w-[28px] h-7 px-2 rounded-full bg-teal-600 text-white text-xs font-extrabold flex items-center justify-center shadow">
+                  ${activeTaskCount}
+                </span>
+              ` : ''}
+              <div class="w-12 h-12 rounded-2xl bg-teal-100 text-teal-600 flex items-center justify-center mb-4">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
+              </div>
+              <h2 class="text-base sm:text-lg font-extrabold text-slate-900">Task</h2>
+              <p class="text-xs text-slate-500 mt-1">Create & view field tasks</p>
             </button>
 
             <button onclick="state.view='staff-customer-create'; render();" class="p-6 rounded-3xl bg-white hover:bg-slate-50 border border-slate-200/80 shadow-sm text-left transition">
@@ -2645,6 +2900,9 @@
         case 'admin-create':
           html = renderAdminCreateView();
           break;
+        case 'admin-task':
+          html = renderTaskView('admin-dashboard');
+          break;
         case 'admin-reporter-staff':
           html = renderAdminStaffList('log');
           break;
@@ -2680,6 +2938,9 @@
           break;
         case 'staff-notif':
           html = renderNotificationContent(state.currentUser.id, 'staff-dashboard');
+          break;
+        case 'staff-task':
+          html = renderTaskView('staff-dashboard');
           break;
         case 'staff-customer-create':
           html = renderStaffCustomerCreateView();
