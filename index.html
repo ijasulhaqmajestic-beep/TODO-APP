@@ -525,6 +525,8 @@
     const SUPABASE_KEY = 'sb_publishable_JGameAqpnFLJswAeGGMctQ_oHTQc7NG';
     const PENDING_OPS_KEY = 'fieldpulse_v2_pending_ops';
     const CLOUD_MIGRATED_KEY = 'fieldpulse_v2_cloud_migrated';
+    const BIOMETRIC_KEY = 'fieldpulse_v2_biometrics';
+    const LAST_STAFF_KEY = 'fieldpulse_v2_last_staff_id';
 
     const cloudState = {
       status: 'syncing', // 'syncing' | 'synced' | 'offline' | 'setup_needed'
@@ -1003,8 +1005,17 @@
 
     const todayStr = formatLocalDate();
 
+    function safeGetStorage(key) {
+      try {
+        return localStorage.getItem(key) || '';
+      } catch (_) {
+        return '';
+      }
+    }
+
     let state = {
       loginTab: 'staff',
+      selectedLoginStaffId: safeGetStorage(LAST_STAFF_KEY),
       currentUser: null,
       view: 'login',
       adminCreateTab: 'staff-create',
@@ -1304,6 +1315,8 @@
           return;
         }
         if (staffMember.password === staffPassInput) {
+          state.selectedLoginStaffId = staffMember.id;
+          try { localStorage.setItem(LAST_STAFF_KEY, staffMember.id); } catch (_) {}
           state.currentUser = { role: 'staff', ...staffMember };
           state.view = 'staff-dashboard';
           showToast(`Welcome back, ${staffMember.name}!`);
@@ -1312,6 +1325,246 @@
           showToast('Incorrect password for selected staff', 'error');
         }
       }
+    }
+
+    function uint8ToBase64Url(bytes) {
+      let binary = '';
+      for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+      return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    }
+
+    function base64UrlToUint8Array(base64url) {
+      const pad = '='.repeat((4 - (base64url.length % 4)) % 4);
+      const base64 = (base64url + pad).replace(/-/g, '+').replace(/_/g, '/');
+      const raw = atob(base64);
+      const out = new Uint8Array(raw.length);
+      for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+      return out;
+    }
+
+    function loadBiometricMap() {
+      try {
+        const raw = localStorage.getItem(BIOMETRIC_KEY);
+        const parsed = raw ? JSON.parse(raw) : {};
+        return parsed && typeof parsed === 'object' ? parsed : {};
+      } catch (_) {
+        return {};
+      }
+    }
+
+    function saveBiometricMap(map) {
+      try {
+        localStorage.setItem(BIOMETRIC_KEY, JSON.stringify(map));
+      } catch (e) {
+        console.error('Biometric storage error', e);
+      }
+    }
+
+    function getAccountBiometricKey(user) {
+      if (!user) return null;
+      return user.role === 'admin' ? 'admin' : `staff:${user.id}`;
+    }
+
+    function getEnrolledBiometricForLogin() {
+      const map = loadBiometricMap();
+      if (state.loginTab === 'admin') {
+        return map['admin'] || null;
+      }
+      const selectEl = document.getElementById('staff-select');
+      const selectedId = (selectEl && selectEl.value) || state.selectedLoginStaffId || '';
+      if (selectedId && map[`staff:${selectedId}`]) {
+        return map[`staff:${selectedId}`];
+      }
+      if (!selectedId) {
+        const staffEntries = Object.values(map).filter(item => item && item.role === 'staff');
+        if (staffEntries.length === 1) return staffEntries[0];
+      }
+      return null;
+    }
+
+    async function handleEnableFaceId() {
+      if (!state.currentUser) return;
+      if (!window.isSecureContext || !window.PublicKeyCredential || !navigator.credentials) {
+        showToast('Face ID requires opening the app over HTTPS on a supported phone.', 'error');
+        return;
+      }
+
+      const acctKey = getAccountBiometricKey(state.currentUser);
+      const displayLabel = state.currentUser.role === 'admin' ? 'Admin (MARKETING APP)' : `${state.currentUser.name} (MARKETING APP)`;
+      const challenge = new Uint8Array(32);
+      crypto.getRandomValues(challenge);
+      const userIdBytes = new TextEncoder().encode(acctKey);
+
+      try {
+        const credential = await navigator.credentials.create({
+          publicKey: {
+            challenge,
+            rp: {
+              name: 'MARKETING APP',
+              id: window.location.hostname
+            },
+            user: {
+              id: userIdBytes,
+              name: acctKey,
+              displayName: displayLabel
+            },
+            pubKeyCredParams: [
+              { type: 'public-key', alg: -7 },
+              { type: 'public-key', alg: -257 }
+            ],
+            authenticatorSelection: {
+              authenticatorAttachment: 'platform',
+              userVerification: 'required',
+              residentKey: 'preferred'
+            },
+            timeout: 60000,
+            attestation: 'none'
+          }
+        });
+
+        if (!credential || !credential.rawId) {
+          showToast('Face ID setup was not completed.', 'error');
+          return;
+        }
+
+        const credId = uint8ToBase64Url(new Uint8Array(credential.rawId));
+        const map = loadBiometricMap();
+        map[acctKey] = {
+          credentialId: credId,
+          role: state.currentUser.role,
+          userId: state.currentUser.role === 'staff' ? state.currentUser.id : 'admin',
+          label: state.currentUser.name,
+          enabledAt: new Date().toISOString()
+        };
+        saveBiometricMap(map);
+        if (state.currentUser.role === 'staff') {
+          state.selectedLoginStaffId = state.currentUser.id;
+          try { localStorage.setItem(LAST_STAFF_KEY, state.currentUser.id); } catch (_) {}
+        }
+        showToast('Face ID enabled! You can now log in with Face ID on this device.');
+        render();
+      } catch (err) {
+        console.error('Face ID setup error:', err);
+        if (err && (err.name === 'NotAllowedError' || err.name === 'AbortError')) {
+          showToast('Face ID setup cancelled.', 'info');
+        } else {
+          showToast('Face ID is not available on this device or browser.', 'error');
+        }
+      }
+    }
+
+    function handleDisableFaceId() {
+      const acctKey = getAccountBiometricKey(state.currentUser);
+      if (!acctKey) return;
+      const map = loadBiometricMap();
+      delete map[acctKey];
+      saveBiometricMap(map);
+      showToast('Face ID login disabled on this device.', 'info');
+      render();
+    }
+
+    async function handleFaceIdLogin() {
+      if (!window.isSecureContext || !window.PublicKeyCredential || !navigator.credentials) {
+        showToast('Face ID requires opening the app over HTTPS on a supported phone.', 'error');
+        return;
+      }
+
+      const saved = getEnrolledBiometricForLogin();
+      if (!saved || !saved.credentialId) {
+        showToast('Face ID not set up on this phone yet. Log in once with password, then tap "Enable Face ID".', 'info');
+        return;
+      }
+
+      const challenge = new Uint8Array(32);
+      crypto.getRandomValues(challenge);
+
+      try {
+        const assertion = await navigator.credentials.get({
+          publicKey: {
+            challenge,
+            rpId: window.location.hostname,
+            allowCredentials: [{
+              id: base64UrlToUint8Array(saved.credentialId),
+              type: 'public-key',
+              transports: ['internal']
+            }],
+            userVerification: 'required',
+            timeout: 60000
+          }
+        });
+
+        if (!assertion || !assertion.rawId) {
+          showToast('Face ID verification failed.', 'error');
+          return;
+        }
+
+        const returnedId = uint8ToBase64Url(new Uint8Array(assertion.rawId));
+        if (returnedId !== saved.credentialId) {
+          showToast('Face ID credential mismatch. Please log in with password.', 'error');
+          return;
+        }
+
+        showToast('Face ID verified! Syncing...', 'info');
+        await syncFromCloud({ silent: true, allowRender: false });
+
+        if (saved.role === 'admin') {
+          state.currentUser = { role: 'admin', name: 'Administrator' };
+          state.view = 'admin-dashboard';
+          showToast('Logged in as Admin (Face ID)');
+          render();
+        } else {
+          const staffMember = db.staff.find(s => s.id === saved.userId);
+          if (!staffMember) {
+            showToast('This staff account is no longer active.', 'error');
+            return;
+          }
+          state.selectedLoginStaffId = staffMember.id;
+          try { localStorage.setItem(LAST_STAFF_KEY, staffMember.id); } catch (_) {}
+          state.currentUser = { role: 'staff', ...staffMember };
+          state.view = 'staff-dashboard';
+          showToast(`Welcome back, ${staffMember.name}! (Face ID)`);
+          render();
+        }
+      } catch (err) {
+        console.error('Face ID login error:', err);
+        if (err && (err.name === 'NotAllowedError' || err.name === 'AbortError')) {
+          showToast('Face ID login cancelled.', 'info');
+        } else {
+          showToast('Face ID login failed. Please use your password.', 'error');
+        }
+      }
+    }
+
+    function renderFaceIdCard() {
+      if (!state.currentUser) return '';
+      const acctKey = getAccountBiometricKey(state.currentUser);
+      const map = loadBiometricMap();
+      const enabled = Boolean(acctKey && map[acctKey]);
+
+      return `
+        <div class="bg-white p-4 sm:p-5 rounded-3xl border border-slate-200/80 shadow-sm flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="w-11 h-11 rounded-2xl ${enabled ? 'bg-emerald-100 text-emerald-600' : 'bg-slate-900 text-white'} flex items-center justify-center shrink-0">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M7 3H5a2 2 0 00-2 2v2m14-4h2a2 2 0 012 2v2M7 21H5a2 2 0 01-2-2v-2m14 4h2a2 2 0 002-2v-2M9 9v2m6-2v2m-3-1v3m-3 3a4.5 4.5 0 006 0" />
+              </svg>
+            </div>
+            <div class="min-w-0">
+              <h3 class="text-sm font-extrabold text-slate-900">${enabled ? 'Face ID Login Active' : 'Enable Face ID Login'}</h3>
+              <p class="text-xs text-slate-500">${enabled ? 'Sign in on this device with Face ID instead of a password.' : 'Use Face ID / Biometrics on this phone to log in without typing a password.'}</p>
+            </div>
+          </div>
+          ${enabled ? `
+            <button type="button" onclick="handleDisableFaceId()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-rose-50 hover:text-rose-700 text-slate-700 text-xs font-bold transition shrink-0">
+              Disable Face ID
+            </button>
+          ` : `
+            <button type="button" onclick="handleEnableFaceId()" class="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow transition shrink-0">
+              Enable Face ID
+            </button>
+          `}
+        </div>
+      `;
     }
 
     function handleLogout() {
@@ -1610,6 +1863,13 @@
     }
 
     function renderLoginView() {
+      const map = loadBiometricMap();
+      const singleStaffBio = Object.values(map).filter(item => item && item.role === 'staff');
+      const effectiveStaffId = state.selectedLoginStaffId || (singleStaffBio.length === 1 ? singleStaffBio[0].userId : '');
+      const enrolledBio = state.loginTab === 'admin'
+        ? (map['admin'] || null)
+        : (effectiveStaffId && map[`staff:${effectiveStaffId}`] ? map[`staff:${effectiveStaffId}`] : (singleStaffBio.length === 1 ? singleStaffBio[0] : null));
+
       return `
         <div class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900">
           <div class="w-full max-w-md bg-white rounded-3xl shadow-2xl overflow-hidden fade-in">
@@ -1633,9 +1893,9 @@
                 ${state.loginTab === 'staff' ? `
                   <div>
                     <label class="block text-xs font-bold uppercase text-slate-500 mb-1.5">Select Staff Member</label>
-                    <select id="staff-select" required class="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-slate-800 focus:border-indigo-500 focus:outline-none">
+                    <select id="staff-select" required onchange="state.selectedLoginStaffId=this.value; render();" class="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-slate-800 focus:border-indigo-500 focus:outline-none">
                       <option value="">-- Choose Your Name --</option>
-                      ${db.staff.map(s => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)} (${escapeHtml(s.team)})</option>`).join('')}
+                      ${db.staff.map(s => `<option value="${escapeHtml(s.id)}" ${effectiveStaffId === s.id ? 'selected' : ''}>${escapeHtml(s.name)} (${escapeHtml(s.team)})</option>`).join('')}
                     </select>
                   </div>
                   <div>
@@ -1656,6 +1916,17 @@
                   Log In as ${state.loginTab === 'staff' ? 'Staff' : 'Admin'}
                 </button>
               </form>
+
+              <div class="mt-3">
+                <button type="button" onclick="handleFaceIdLogin()" class="w-full py-3 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition ${enrolledBio ? 'bg-slate-900 hover:bg-slate-800 text-white shadow-md' : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200'}">
+                  <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M7 3H5a2 2 0 00-2 2v2m14-4h2a2 2 0 012 2v2M7 21H5a2 2 0 01-2-2v-2m14 4h2a2 2 0 002-2v-2M9 9v2m6-2v2m-3-1v3m-3 3a4.5 4.5 0 006 0" />
+                  </svg>
+                  <span>${enrolledBio ? `Log in with Face ID (${escapeHtml(enrolledBio.label)})` : 'Log in with Face ID'}</span>
+                </button>
+                ${!enrolledBio ? `<p class="text-[11px] text-center text-slate-400 mt-1.5">First time? Log in once with password, then tap <b>Enable Face ID</b>.</p>` : ''}
+              </div>
+
               <div id="login-sync-badge" class="mt-4"></div>
             </div>
           </div>
@@ -1728,6 +1999,7 @@
               <p class="text-xs text-slate-500 mt-1">Update the administrator login password</p>
             </button>
           </div>
+          ${renderFaceIdCard()}
         </main>
       `;
     }
@@ -2507,7 +2779,7 @@
 
       return `
         ${renderHeader(`Welcome, ${u.name}`, `Team: ${u.team} • Field Marketing Portal`, null)}
-        <main class="max-w-4xl w-full mx-auto p-4 sm:p-6 fade-in">
+        <main class="max-w-4xl w-full mx-auto p-4 sm:p-6 space-y-5 fade-in">
           <div class="grid grid-cols-2 sm:grid-cols-3 gap-4">
             <button onclick="resetDraft(); state.view='staff-visit'; render();" class="p-6 rounded-3xl bg-indigo-600 hover:bg-indigo-700 text-white shadow-lg shadow-indigo-600/25 text-left transition group">
               <div class="w-12 h-12 rounded-2xl bg-white/15 flex items-center justify-center mb-4 group-hover:scale-105 transition">
@@ -2576,6 +2848,7 @@
               <p class="text-xs text-slate-500 mt-1">Refill incomplete visits</p>
             </button>
           </div>
+          ${renderFaceIdCard()}
         </main>
       `;
     }
