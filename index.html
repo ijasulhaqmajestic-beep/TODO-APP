@@ -2040,13 +2040,9 @@
     function renderTaskView(backView) {
       const isAdmin = state.currentUser && state.currentUser.role === 'admin';
       const defaultStaffId = !isAdmin && state.currentUser ? state.currentUser.id : '';
-      const allTasks = db.tasks || [];
-      const visibleTasks = isAdmin
-        ? allTasks
-        : allTasks.filter(t => t.staffId === state.currentUser.id || t.createdBy === state.currentUser.name);
 
       return `
-        ${renderHeader('Task', isAdmin ? 'Assign tasks to field staff' : 'Create & manage tasks', backView)}
+        ${renderHeader('Task', isAdmin ? 'Assign tasks to field staff' : 'Create a field task', backView)}
         <main class="max-w-3xl w-full mx-auto p-4 sm:p-6 space-y-6 fade-in">
           <div class="bg-white p-6 rounded-3xl shadow-sm border border-slate-200/80">
             <h3 class="text-base font-extrabold text-slate-900 mb-4">Add New Task</h3>
@@ -2073,47 +2069,6 @@
                 Save Task
               </button>
             </form>
-          </div>
-
-          <div class="space-y-3">
-            <div class="flex items-center justify-between px-1">
-              <h3 class="text-sm font-extrabold text-slate-800">Task List (${visibleTasks.length})</h3>
-            </div>
-            ${visibleTasks.length === 0 ? `
-              <div class="bg-white p-8 rounded-3xl text-center border border-slate-200/80">
-                <p class="text-slate-500 font-semibold text-sm">No tasks created yet.</p>
-              </div>
-            ` : visibleTasks.map(t => {
-              const st = db.staff.find(s => s.id === t.staffId);
-              const isSolved = db.solvedNotificationIds.includes(t.id);
-              return `
-                <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200/80 flex flex-wrap items-center justify-between gap-4">
-                  <div class="space-y-1">
-                    <div class="flex flex-wrap items-center gap-2">
-                      <span class="px-2.5 py-0.5 rounded-lg text-xs font-extrabold ${isSolved ? 'bg-emerald-100 text-emerald-700' : 'bg-teal-100 text-teal-700'}">
-                        ${isSolved ? 'Solved' : 'Active Task'}
-                      </span>
-                      <span class="text-xs font-bold text-slate-600">${escapeHtml(st ? st.name : 'Unknown Staff')}</span>
-                      <span class="text-xs text-slate-400">• ${escapeHtml(t.date || '')} ${escapeHtml(t.time || '')}</span>
-                    </div>
-                    <h4 class="text-base font-extrabold text-slate-900">${escapeHtml(t.customerName)}</h4>
-                    <p class="text-xs text-slate-600">Place: <span class="font-bold text-slate-800">${escapeHtml(t.place)}</span>${t.createdBy ? ` • By: ${escapeHtml(t.createdBy)}` : ''}</p>
-                  </div>
-                  <div class="flex items-center gap-2 shrink-0">
-                    ${!isSolved ? `
-                      <button type="button" onclick="solveNotification('${escapeHtml(t.id)}')" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow transition">
-                        Solve
-                      </button>
-                    ` : ''}
-                    ${isAdmin ? `
-                      <button type="button" onclick="handleDeleteTask('${escapeHtml(t.id)}')" class="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-xs transition">
-                        Delete
-                      </button>
-                    ` : ''}
-                  </div>
-                </div>
-              `;
-            }).join('')}
           </div>
         </main>
       `;
