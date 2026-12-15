@@ -1044,6 +1044,7 @@
       returnViewAfterEdit: null,
       confirmDeleteVisitId: null,
       confirmDeleteStaffId: null,
+      selectedEditStaffId: '',
       visitDraft: {
         checkedIn: false,
         location: '',
@@ -1662,8 +1663,19 @@
     }
 
     function requestDeleteStaff(staffId) {
+      state.selectedEditStaffId = staffId;
       state.confirmDeleteStaffId = staffId;
       render();
+    }
+
+    function requestDeleteSelectedStaff() {
+      const sel = document.getElementById('edit-staff-id');
+      const staffId = sel ? sel.value : '';
+      if (!staffId) {
+        showToast('Please select a staff member to delete.', 'error');
+        return;
+      }
+      requestDeleteStaff(staffId);
     }
 
     function cancelDeleteStaff() {
@@ -1676,6 +1688,7 @@
       if (!st) return;
       db.staff = db.staff.filter(s => s.id !== staffId);
       state.confirmDeleteStaffId = null;
+      if (state.selectedEditStaffId === staffId) state.selectedEditStaffId = '';
       const bioMap = loadBiometricMap();
       if (bioMap[`staff:${staffId}`]) {
         delete bioMap[`staff:${staffId}`];
@@ -2215,55 +2228,45 @@
                 </div>
                 <button type="submit" class="w-full py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm transition">Create Customer</button>
               </form>
-            ` : tab === 'staff-change' ? `
-              <h3 class="text-base font-extrabold text-slate-800 mb-4">Change Existing Staff</h3>
-              <form onsubmit="handleChangeStaffTeam(event)" class="space-y-4">
-                <div>
-                  <label class="block text-xs font-bold uppercase text-slate-500 mb-1.5">Select Staff Member</label>
-                  <select id="edit-staff-id" required class="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-semibold focus:border-indigo-500 focus:outline-none">
-                    ${db.staff.map(s => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)} — Current Team: ${escapeHtml(s.team)}</option>`).join('')}
-                  </select>
-                </div>
-                <div>
-                  <label class="block text-xs font-bold uppercase text-slate-500 mb-1.5">New Team Name</label>
-                  <input id="edit-staff-team" type="text" placeholder="Leave blank to keep current team" class="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm focus:border-indigo-500 focus:outline-none" />
-                </div>
-                <div>
-                  <label class="block text-xs font-bold uppercase text-slate-500 mb-1.5">New Password</label>
-                  <input id="edit-staff-password" type="text" placeholder="Leave blank to keep current password" class="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm focus:border-indigo-500 focus:outline-none" />
-                </div>
-                <button type="submit" class="w-full py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm transition">Update Staff Details</button>
-              </form>
-
-              <div class="mt-6 pt-6 border-t border-slate-200/80 space-y-3">
-                <h4 class="text-sm font-extrabold text-slate-800">Delete Existing Staff (${db.staff.length})</h4>
-                ${db.staff.length === 0 ? `
-                  <p class="text-xs text-slate-500">No staff members available.</p>
-                ` : `
-                  <div class="space-y-2">
-                    ${db.staff.map(s => `
-                      <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                          <p class="text-sm font-extrabold text-slate-900">${escapeHtml(s.name)}</p>
-                          <p class="text-xs text-slate-500">Team: <span class="font-semibold text-indigo-600">${escapeHtml(s.team)}</span></p>
-                        </div>
-                        ${state.confirmDeleteStaffId === s.id ? `
-                          <div class="flex items-center gap-1.5 bg-rose-50 px-2.5 py-1 rounded-xl border border-rose-200">
-                            <span class="text-xs font-bold text-rose-700">Delete?</span>
-                            <button type="button" onclick="confirmDeleteStaff('${escapeHtml(s.id)}')" class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition">Confirm</button>
-                            <button type="button" onclick="cancelDeleteStaff()" class="px-2 py-1 rounded-lg bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold border border-slate-200 transition">Cancel</button>
-                          </div>
-                        ` : `
-                          <button type="button" onclick="requestDeleteStaff('${escapeHtml(s.id)}')" class="px-3.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold transition">
-                            Delete
-                          </button>
-                        `}
-                      </div>
-                    `).join('')}
+            ` : tab === 'staff-change' ? (() => {
+              const selectedStaffId = db.staff.some(s => s.id === state.selectedEditStaffId)
+                ? state.selectedEditStaffId
+                : (db.staff[0] ? db.staff[0].id : '');
+              const selectedStaffObj = db.staff.find(s => s.id === selectedStaffId);
+              const isConfirmingDelete = Boolean(selectedStaffId && state.confirmDeleteStaffId === selectedStaffId);
+              return `
+                <h3 class="text-base font-extrabold text-slate-800 mb-4">Change Existing Staff</h3>
+                <form onsubmit="handleChangeStaffTeam(event)" class="space-y-4">
+                  <div>
+                    <label class="block text-xs font-bold uppercase text-slate-500 mb-1.5">Select Staff Member</label>
+                    <select id="edit-staff-id" required onchange="state.selectedEditStaffId=this.value; state.confirmDeleteStaffId=null; render();" class="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-semibold focus:border-indigo-500 focus:outline-none">
+                      ${db.staff.map(s => `<option value="${escapeHtml(s.id)}" ${selectedStaffId === s.id ? 'selected' : ''}>${escapeHtml(s.name)} — Current Team: ${escapeHtml(s.team)}</option>`).join('')}
+                    </select>
                   </div>
-                `}
-              </div>
-            ` : `
+                  <div>
+                    <label class="block text-xs font-bold uppercase text-slate-500 mb-1.5">New Team Name</label>
+                    <input id="edit-staff-team" type="text" placeholder="Leave blank to keep current team" class="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm focus:border-indigo-500 focus:outline-none" />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-bold uppercase text-slate-500 mb-1.5">New Password</label>
+                    <input id="edit-staff-password" type="text" placeholder="Leave blank to keep current password" class="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm focus:border-indigo-500 focus:outline-none" />
+                  </div>
+                  ${isConfirmingDelete && selectedStaffObj ? `
+                    <div class="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 flex flex-wrap items-center justify-between gap-2">
+                      <span class="text-xs font-extrabold text-rose-700">Delete ${escapeHtml(selectedStaffObj.name)}?</span>
+                      <div class="flex items-center gap-2">
+                        <button type="button" onclick="confirmDeleteStaff('${escapeHtml(selectedStaffObj.id)}')" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition">Confirm Delete</button>
+                        <button type="button" onclick="cancelDeleteStaff()" class="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold border border-slate-200 transition">Cancel</button>
+                      </div>
+                    </div>
+                  ` : ''}
+                  <div class="flex flex-col sm:flex-row gap-3">
+                    <button type="submit" class="flex-1 py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm transition">Update Staff Details</button>
+                    <button type="button" onclick="requestDeleteSelectedStaff()" ${db.staff.length === 0 ? 'disabled' : ''} class="sm:w-36 py-3.5 px-5 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white font-bold text-sm transition">Delete</button>
+                  </div>
+                </form>
+              `;
+            })() : `
               <h3 class="text-base font-extrabold text-slate-800 mb-4">Change Existing Customer</h3>
               <form onsubmit="handleChangeCustomerGrade(event)" class="space-y-4">
                 <div>
