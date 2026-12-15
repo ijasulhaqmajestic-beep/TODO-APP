@@ -754,6 +754,9 @@
         case 'upsert_staff':
           await sbUpsert('crm_staff', staffToRow(op.payload));
           break;
+        case 'delete_staff':
+          await sbDelete('crm_staff', `id=eq.${encodeURIComponent(op.staffId)}`);
+          break;
         case 'upsert_customer':
           await sbUpsert('crm_customers', customerToRow(op.payload));
           break;
@@ -1040,6 +1043,7 @@
       editingVisitId: null,
       returnViewAfterEdit: null,
       confirmDeleteVisitId: null,
+      confirmDeleteStaffId: null,
       visitDraft: {
         checkedIn: false,
         location: '',
@@ -1657,15 +1661,61 @@
       persistCloudOp({ type: 'upsert_staff', payload: { ...st } });
     }
 
+    function requestDeleteStaff(staffId) {
+      state.confirmDeleteStaffId = staffId;
+      render();
+    }
+
+    function cancelDeleteStaff() {
+      state.confirmDeleteStaffId = null;
+      render();
+    }
+
+    function confirmDeleteStaff(staffId) {
+      const st = db.staff.find(s => s.id === staffId);
+      if (!st) return;
+      db.staff = db.staff.filter(s => s.id !== staffId);
+      state.confirmDeleteStaffId = null;
+      const bioMap = loadBiometricMap();
+      if (bioMap[`staff:${staffId}`]) {
+        delete bioMap[`staff:${staffId}`];
+        saveBiometricMap(bioMap);
+      }
+      if (state.selectedLoginStaffId === staffId) {
+        state.selectedLoginStaffId = '';
+        try { localStorage.removeItem(LAST_STAFF_KEY); } catch (_) {}
+      }
+      saveDB();
+      showToast(`Staff "${st.name}" deleted.`, 'info');
+      render();
+      persistCloudOp({ type: 'delete_staff', staffId });
+    }
+
     function handleChangeCustomerGrade(e) {
       e.preventDefault();
       const custId = document.getElementById('edit-cust-id').value;
       const newGrade = document.getElementById('edit-cust-grade').value;
+      const newTeam = document.getElementById('edit-cust-team').value.trim().toUpperCase();
       const cust = db.customers.find(c => c.id === custId);
       if (!cust) return;
-      cust.grade = newGrade;
+
+      if (!newGrade && !newTeam) {
+        showToast('Please select a new grade or enter a new team to update.', 'error');
+        return;
+      }
+
+      const updates = [];
+      if (newGrade) {
+        cust.grade = newGrade;
+        updates.push(`grade to ${newGrade}`);
+      }
+      if (newTeam) {
+        cust.team = newTeam;
+        updates.push(`team to ${newTeam}`);
+      }
+
       saveDB();
-      showToast(`Updated ${cust.name} to Grade ${newGrade}`);
+      showToast(`Updated ${cust.name}'s ${updates.join(' and ')}`);
       render();
       persistCloudOp({ type: 'upsert_customer', payload: { ...cust } });
     }
@@ -2103,14 +2153,21 @@
 
     function renderAdminCreateView() {
       const tab = state.adminCreateTab;
+      const uniqueTeams = Array.from(new Set([
+        'TEAM A',
+        'TEAM B',
+        ...db.staff.map(s => s.team).filter(Boolean),
+        ...db.customers.map(c => c.team).filter(Boolean)
+      ])).sort();
+
       return `
         ${renderHeader('Create & Manage', 'Staff & Customer Administration', 'admin-dashboard')}
         <main class="max-w-3xl w-full mx-auto p-4 sm:p-6 space-y-5 fade-in">
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 p-1.5 bg-slate-200/80 rounded-2xl">
-            <button onclick="state.adminCreateTab='staff-create'; render();" class="py-2.5 px-2 rounded-xl text-xs font-bold transition ${tab === 'staff-create' ? 'bg-white text-indigo-600 shadow' : 'text-slate-600'}">Staff Creation</button>
-            <button onclick="state.adminCreateTab='cust-create'; render();" class="py-2.5 px-2 rounded-xl text-xs font-bold transition ${tab === 'cust-create' ? 'bg-white text-indigo-600 shadow' : 'text-slate-600'}">Customer Creation</button>
-            <button onclick="state.adminCreateTab='staff-change'; render();" class="py-2.5 px-2 rounded-xl text-xs font-bold transition ${tab === 'staff-change' ? 'bg-white text-indigo-600 shadow' : 'text-slate-600'}">Change Existing Staff</button>
-            <button onclick="state.adminCreateTab='cust-change'; render();" class="py-2.5 px-2 rounded-xl text-xs font-bold transition ${tab === 'cust-change' ? 'bg-white text-indigo-600 shadow' : 'text-slate-600'}">Change Existing Customer</button>
+            <button onclick="state.adminCreateTab='staff-create'; state.confirmDeleteStaffId=null; render();" class="py-2.5 px-2 rounded-xl text-xs font-bold transition ${tab === 'staff-create' ? 'bg-white text-indigo-600 shadow' : 'text-slate-600'}">Staff Creation</button>
+            <button onclick="state.adminCreateTab='cust-create'; state.confirmDeleteStaffId=null; render();" class="py-2.5 px-2 rounded-xl text-xs font-bold transition ${tab === 'cust-create' ? 'bg-white text-indigo-600 shadow' : 'text-slate-600'}">Customer Creation</button>
+            <button onclick="state.adminCreateTab='staff-change'; state.confirmDeleteStaffId=null; render();" class="py-2.5 px-2 rounded-xl text-xs font-bold transition ${tab === 'staff-change' ? 'bg-white text-indigo-600 shadow' : 'text-slate-600'}">Change Existing Staff</button>
+            <button onclick="state.adminCreateTab='cust-change'; state.confirmDeleteStaffId=null; render();" class="py-2.5 px-2 rounded-xl text-xs font-bold transition ${tab === 'cust-change' ? 'bg-white text-indigo-600 shadow' : 'text-slate-600'}">Change Existing Customer</button>
           </div>
 
           <div class="bg-white p-6 rounded-3xl shadow-sm border border-slate-200/80">
@@ -2177,6 +2234,35 @@
                 </div>
                 <button type="submit" class="w-full py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm transition">Update Staff Details</button>
               </form>
+
+              <div class="mt-6 pt-6 border-t border-slate-200/80 space-y-3">
+                <h4 class="text-sm font-extrabold text-slate-800">Delete Existing Staff (${db.staff.length})</h4>
+                ${db.staff.length === 0 ? `
+                  <p class="text-xs text-slate-500">No staff members available.</p>
+                ` : `
+                  <div class="space-y-2">
+                    ${db.staff.map(s => `
+                      <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <p class="text-sm font-extrabold text-slate-900">${escapeHtml(s.name)}</p>
+                          <p class="text-xs text-slate-500">Team: <span class="font-semibold text-indigo-600">${escapeHtml(s.team)}</span></p>
+                        </div>
+                        ${state.confirmDeleteStaffId === s.id ? `
+                          <div class="flex items-center gap-1.5 bg-rose-50 px-2.5 py-1 rounded-xl border border-rose-200">
+                            <span class="text-xs font-bold text-rose-700">Delete?</span>
+                            <button type="button" onclick="confirmDeleteStaff('${escapeHtml(s.id)}')" class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition">Confirm</button>
+                            <button type="button" onclick="cancelDeleteStaff()" class="px-2 py-1 rounded-lg bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold border border-slate-200 transition">Cancel</button>
+                          </div>
+                        ` : `
+                          <button type="button" onclick="requestDeleteStaff('${escapeHtml(s.id)}')" class="px-3.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold transition">
+                            Delete
+                          </button>
+                        `}
+                      </div>
+                    `).join('')}
+                  </div>
+                `}
+              </div>
             ` : `
               <h3 class="text-base font-extrabold text-slate-800 mb-4">Change Existing Customer</h3>
               <form onsubmit="handleChangeCustomerGrade(event)" class="space-y-4">
@@ -2189,6 +2275,7 @@
                 <div>
                   <label class="block text-xs font-bold uppercase text-slate-500 mb-1.5">New Customer Grade</label>
                   <select id="edit-cust-grade" class="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-semibold focus:border-indigo-500 focus:outline-none">
+                    <option value="">-- Keep Current Grade --</option>
                     <option value="A+">Grade A+</option>
                     <option value="A">Grade A</option>
                     <option value="B+">Grade B+</option>
@@ -2197,7 +2284,14 @@
                     <option value="D">Grade D</option>
                   </select>
                 </div>
-                <button type="submit" class="w-full py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm transition">Update Customer Grade</button>
+                <div>
+                  <label class="block text-xs font-bold uppercase text-slate-500 mb-1.5">New Team Name</label>
+                  <input id="edit-cust-team" type="text" list="team-options-list" placeholder="Leave blank to keep current team" class="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm font-semibold focus:border-indigo-500 focus:outline-none" />
+                  <datalist id="team-options-list">
+                    ${uniqueTeams.map(t => `<option value="${escapeHtml(t)}"></option>`).join('')}
+                  </datalist>
+                </div>
+                <button type="submit" class="w-full py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm transition">Update Customer Details</button>
               </form>
             `}
           </div>
